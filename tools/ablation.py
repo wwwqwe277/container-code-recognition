@@ -69,6 +69,12 @@ VARIANTS: list[dict[str, object]] = [
         "overrides": {},
         "model_dir": None,
     },
+    {
+        "group": "training",
+        "name": "glyphmix_negative",
+        "overrides": {},
+        "model_dir": str(PROJECT_ROOT / "data/derived/model_variants/glyphmix"),
+    },
 ]
 
 
@@ -108,6 +114,9 @@ def main(argv: list[str] | None = None) -> int:
         overrides = dict(variant.get("overrides", {}))  # type: ignore[arg-type]
         config: InferenceConfig = replace(INFERENCE, **overrides)
         model_dir = variant.get("model_dir")
+        if model_dir and not Path(str(model_dir)).exists():
+            print(f"skip {variant['group']}/{variant['name']}: {model_dir} not found")
+            continue
         if "model_dir" in variant:
             runner = load_pipeline(model_dir, args.device)  # type: ignore[arg-type]
             runner.config = config
@@ -196,6 +205,14 @@ def render(results: list[dict[str, object]]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _variant_accuracy(rows: list[dict[str, object]], name: str) -> str:
+    """Return one variant's accuracy formatted as a percentage."""
+    for row in rows:
+        if row["name"] == name:
+            return f"{float(row['whole_string_accuracy']) * 100:.2f}%"
+    return "n/a"
+
+
 def _comment(group: str, rows: list[dict[str, object]]) -> str:
     """Return a one-paragraph analysis for one ablation group."""
     best = max(rows, key=lambda row: float(row["whole_string_accuracy"]))
@@ -221,13 +238,17 @@ def _comment(group: str, rows: list[dict[str, object]]) -> str:
             "但在早期单模型上它是 15pt 量级的决策，属于必须保留的兜底。"
         ),
         "training": (
-            "这一组串起训练侧的全部改动。`gt_boxes_stage1` 是只用真值框训练的第一阶段模型"
-            f"（789 个裁剪），整串准确率 {rows[0]['whole_string_accuracy']:.2%}；"
+            "这一组串起训练侧的全部改动。`glyphmix_negative` 是一个负结果：把每个裁剪切成 11 个字符"
+            "单元、用真实字形重组出 2500 个新箱号混进每个 epoch，本意是补充「没见过的箱号」，"
+            "实际却把单模型整串准确率从 68.05% 打到 "
+            f"{_variant_accuracy(rows, 'glyphmix_negative')}"
+            "——重组样本的单元接缝被模型当成了特征。这条留在这里是为了说明「造数据」不是免费的。"
+            "`gt_boxes_stage1` 是只用真值框训练的第一阶段模型（789 个裁剪），整串准确率 "
+            f"{float(rows[0]['whole_string_accuracy']):.2%}；"
             "把训练样本做成「真值框 + 检测框」双份（1095→2164 裁剪）后升到 68.05%；"
-            "再叠加多模型概率平均到 72.49%。<br/>"
-            "需要说明的是，生产线上先用满 1095 个真值框裁剪训出的 GT-only 模型实测为 52.07%，"
-            "所以**单看数据改造这一步的净收益是 +16.0pt（52.07%→68.05%）**，"
-            "集成再贡献 +4.4pt。表中第一行用的是更弱的第一阶段模型，因此跨度更大。"
+            "再叠加多模型概率平均到 72.49%。需要说明的是，生产线上先用满 1095 个真值框裁剪训出的"
+            "GT-only 模型实测为 52.07%，所以单看数据改造这一步的净收益是 +16.0pt（52.07%→68.05%），"
+            "集成再贡献 +4.4pt；表中第一行用的是更弱的第一阶段模型，因此跨度更大。"
         ),
         "detector_conf": (
             f"召回与误检的平衡点在 `{best['name']}` 附近。阈值过低会把堆场背景里的"

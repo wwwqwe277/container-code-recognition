@@ -55,3 +55,7 @@ reports/metrics_ensemble3.json
 reports/metrics_first100.json
 _fix_ablation.py
 _fix_ablation2.py
+_fix_abl3.py
+_glyphmix_preview.png
+reports/metrics_glyphmix.json
+models/recognizer_gm.pt

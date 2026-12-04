@@ -99,6 +99,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--weight-decay", type=float, default=RECOGNIZER.weight_decay)
     parser.add_argument("--holdout", type=float, default=0.12)
     parser.add_argument(
+        "--group-holdout",
+        action="store_true",
+        help="keep every variant of the same target in the same split",
+    )
+    parser.add_argument(
         "--only-known",
         action="store_true",
         help="train only on crops whose orientation is already resolved",
@@ -115,6 +120,22 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="stage 0: train on synthetic strips only",
     )
     parser.add_argument("--init-from", default=None, help="checkpoint to warm-start from")
+    parser.add_argument(
+        "--glyph-mix",
+        type=int,
+        default=0,
+        help="composed-from-real-glyphs samples mixed into every epoch",
+    )
+    parser.add_argument("--glyph-bank", default=None, help="path to glyph_bank.npz")
+    parser.add_argument(
+        "--save-last",
+        action="store_true",
+        help=(
+            "save the final epoch instead of the best holdout (use when the holdout "
+            "cannot be trusted, e.g. when warm-starting from a model that already saw "
+            "every training container number)"
+        ),
+    )
     parser.add_argument("--device", default=None)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--out", default=str(MODEL_DIR / "recognizer.pt"))
@@ -128,6 +149,37 @@ def split_indices(n: int, holdout: float, seed: int) -> tuple[np.ndarray, np.nda
     order = rng.permutation(n)
     n_holdout = max(1, int(round(n * holdout)))
     return np.sort(order[n_holdout:]), np.sort(order[:n_holdout])
+
+
+def grouped_split(groups: list[str], holdout: float, seed: int) -> tuple[np.ndarray, np.ndarray]:
+    """Split by *group* so that no target appears in both halves.
+
+    The doubled/tripled manifests contain several crops of the same container
+    number region (ground-truth quad, detector quad, jittered variants).  A plain
+    random split would put siblings in both halves and make the holdout score
+    meaningless, which in turn makes "keep the best holdout" select a model that
+    has simply memorised the training targets.
+    """
+    unique = sorted(set(groups))
+    rng = np.random.default_rng(seed)
+    shuffled = [unique[i] for i in rng.permutation(len(unique))]
+    n_holdout = max(1, int(round(len(shuffled) * holdout)))
+    holdout_groups = set(shuffled[:n_holdout])
+    train_idx = [i for i, g in enumerate(groups) if g not in holdout_groups]
+    holdout_idx = [i for i, g in enumerate(groups) if g in holdout_groups]
+    return np.asarray(train_idx, dtype=np.int64), np.asarray(holdout_idx, dtype=np.int64)
+
+
+def target_groups(rows: list[dict[str, object]]) -> list[str]:
+    """Return one group id per manifest row, keyed by the container number.
+
+    Grouping by the *string* rather than by target is what makes the holdout
+    comparable to the validation split: the course protocol guarantees that no
+    container number appears in two splits, and the same number shows up in many
+    frames of a video.  Grouping by target would leak the number across the split
+    and the holdout score would be meaningless.
+    """
+    return [str(row.get("text", "")) or str(row["crop"]) for row in rows]
 
 
 def _manifest_rows(path: str | Path) -> list[dict[str, object]]:
@@ -182,15 +234,27 @@ def main(argv: list[str] | None = None) -> int:
             labels = labels[keep]
             print(f"real training keeps {len(labels)}/{total} crops with a known orientation")
         print(f"loaded {len(images)} crops, device={device}")
-        train_idx, holdout_idx = split_indices(len(images), args.holdout, args.seed)
+        if args.group_holdout:
+            groups = target_groups(_manifest_rows(args.manifest))
+            train_idx, holdout_idx = grouped_split(groups, args.holdout, args.seed)
+        else:
+            train_idx, holdout_idx = split_indices(len(images), args.holdout, args.seed)
         real_train = CropDataset(images, labels, train_idx, training=True, seed=args.seed)
         holdout_set = CropDataset(images, labels, holdout_idx, training=False)
+        extras: list[object] = []
         if args.synth:
-            synth = SynthDataset(args.synth, args.seed + 1, config.width, config.height)
-            train_set = ConcatDataset([real_train, synth])
-            print(f"mixing {len(synth)} synthetic strips per epoch")
-        else:
-            train_set = real_train
+            extras.append(SynthDataset(args.synth, args.seed + 1, config.width, config.height))
+        if args.glyph_mix:
+            bank_path = args.glyph_bank or (Path(args.derived) / "glyph_bank.npz")
+            from ccr.rec.glyphmix import GlyphBank, GlyphMixDataset, GlyphMixer
+
+            mixer = GlyphMixer(GlyphBank(bank_path), images)
+            extras.append(GlyphMixDataset(mixer, args.glyph_mix, args.seed + 2))
+            print(
+                f"glyph bank coverage {mixer.bank.coverage:.1%}, "
+                f"mixing {args.glyph_mix} composed codes per epoch"
+            )
+        train_set = ConcatDataset([real_train, *extras]) if extras else real_train
         train_loader = DataLoader(
             train_set, batch_size=args.batch_size, shuffle=True, drop_last=False
         )
@@ -249,7 +313,7 @@ def main(argv: list[str] | None = None) -> int:
             seen += int(batch_images.shape[0])
         accuracy = evaluate_model(model, holdout_loader, device, tta=True)
         history.append({"epoch": epoch, "loss": running / max(1, seen), "holdout_acc": accuracy})
-        if accuracy > best_accuracy:
+        if accuracy > best_accuracy or args.save_last:
             best_accuracy = accuracy
             best_state = {
                 key: value.detach().cpu().clone() for key, value in model.state_dict().items()

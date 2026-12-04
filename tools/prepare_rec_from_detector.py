@@ -51,6 +51,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--source-manifest", default="manifest_train.jsonl")
     parser.add_argument("--out-manifest", default="manifest_train_aug.jsonl")
     parser.add_argument("--min-iou", type=float, default=0.5)
+    parser.add_argument(
+        "--jitter",
+        type=int,
+        default=0,
+        help="extra jittered crops per matched detector box",
+    )
     parser.add_argument("--device", default=None)
     return parser.parse_args(argv)
 
@@ -90,6 +96,10 @@ def main(argv: list[str] | None = None) -> int:
             if index in matched:
                 n_det_box += 1
                 variants.append(("det", matched[index]))
+                for k in range(args.jitter):
+                    variants.append(
+                        (f"j{k}", _jitter(matched[index], sample.image_id, index, k))
+                    )
             for tag, quad in variants:
                 crop = rectify(image, quad, RECOGNIZER.width, RECOGNIZER.height)
                 name = f"{stem}_{index:02d}_{tag}.png"
@@ -118,6 +128,20 @@ def main(argv: list[str] | None = None) -> int:
         f"({n_det_box} from detector boxes, {len(rows) - n_det_box} from ground truth)"
     )
     return 0
+
+
+def _jitter(quad: np.ndarray, image_id: str, index: int, k: int) -> np.ndarray:
+    """Return a deterministic scale/shift perturbation of *quad*.
+
+    Mimics the run-to-run variation of the detector: a little larger or smaller
+    and slightly off-centre.  Deterministic so the dataset is reproducible.
+    """
+    seed = (hash((image_id, index, k)) & 0x7FFFFFFF) % (2**32)
+    rng = np.random.default_rng(seed)
+    scale = float(rng.uniform(0.92, 1.12))
+    shift = rng.normal(0.0, 0.012, size=2) * 100.0
+    centre = quad.mean(axis=0)
+    return (quad - centre) * scale + centre + shift
 
 
 def _save(path: Path, array: np.ndarray) -> None:
