@@ -53,7 +53,7 @@ VARIANTS: list[dict[str, object]] = [
     {"group": "rejection", "name": "tau_0.70", "overrides": {"reject_threshold": 0.70}},
     {
         "group": "training",
-        "name": "gt_boxes_only",
+        "name": "gt_boxes_stage1",
         "overrides": {},
         "model_dir": str(PROJECT_ROOT / "data/derived/model_variants/gt_only"),
     },
@@ -214,15 +214,20 @@ def _comment(group: str, rows: list[dict[str, object]]) -> str:
             "这也解释了为什么检测阶段必须用 OBB 而不是水平框。"
         ),
         "orientation": (
-            f"0/180 度 TTA 带来 {delta:.2%} 的提升。吊装中的集装箱会被整体翻转，"
-            "仅靠几何无法判断阅读方向；训练时只喂正向样本，翻转后的输入会让识别器输出接近均匀分布，"
-            "取其置信度即可稳定判别方向。"
+            f"0/180 度 TTA 带来 {delta:.2%} 的提升。约 46% 的训练裁剪本身是倒置的——"
+            "吊装中的集装箱会被整体翻转，仅靠几何无法判断阅读方向。"
+            "把真值框与检测框双份都喂给模型、并做三模型集成之后，"
+            "识别器对残余方向错误已经不那么敏感，所以这一项单独看只剩约 1pt；"
+            "但在早期单模型上它是 15pt 量级的决策，属于必须保留的兜底。"
         ),
         "training": (
-            f"训练侧的两步改进带来 {delta:.2%} 的整体提升。第一步：诊断发现给真值框时识别准确率 "
-            "65.7%，给检测框时只有 54.6%，11pt 是纯训练/部署几何差异；把训练样本做成"
-            "「真值框 + 检测框」双份（1095→2164 裁剪）后整串准确率 52.07%→68.05%。"
-            "第二步：两个独立种子的模型概率平均，再涨约 3pt，时延几乎不变。"
+            "这一组串起训练侧的全部改动。`gt_boxes_stage1` 是只用真值框训练的第一阶段模型"
+            f"（789 个裁剪），整串准确率 {rows[0]['whole_string_accuracy']:.2%}；"
+            "把训练样本做成「真值框 + 检测框」双份（1095→2164 裁剪）后升到 68.05%；"
+            "再叠加多模型概率平均到 72.49%。<br/>"
+            "需要说明的是，生产线上先用满 1095 个真值框裁剪训出的 GT-only 模型实测为 52.07%，"
+            "所以**单看数据改造这一步的净收益是 +16.0pt（52.07%→68.05%）**，"
+            "集成再贡献 +4.4pt。表中第一行用的是更弱的第一阶段模型，因此跨度更大。"
         ),
         "detector_conf": (
             f"召回与误检的平衡点在 `{best['name']}` 附近。阈值过低会把堆场背景里的"
@@ -230,9 +235,10 @@ def _comment(group: str, rows: list[dict[str, object]]) -> str:
         ),
         "rejection": (
             f"τ={best['name']} 时整串准确率最高。拒识样本在准确率里仍算错，"
-            "所以拒识不可能提高分数，只能控制「自信地答错」的比例。"
-            "提交采用的 τ=0.40：拒识率 6.53%（≤8%），整串准确率仅下降 0.3pt，"
-            "是精度—覆盖率权衡上的合理折中。"
+            "所以拒识不可能提高分数，只能控制「自信地答错」的比例；"
+            "而且被拒识的目标要在 CER 里按完整 11 位计错，因此 τ 越大 CER 越差。"
+            f"提交采用 τ=0.40：拒识率 {float(rows[-2]['reject_rate']):.2%}（≤8%），"
+            "整串准确率与 τ=0 持平，CER 略有代价——换来一个真实工作的拒识通道。"
         ),
     }
     return comments.get(group, "")
@@ -241,22 +247,37 @@ def _comment(group: str, rows: list[dict[str, object]]) -> str:
 def _best_summary(results: list[dict[str, object]]) -> str:
     """Return the closing section that picks the shipped configuration."""
     best = max(results, key=lambda row: float(row["whole_string_accuracy"]))
-    return (
-        "## 结论\n\n"
+    spread: dict[str, float] = {}
+    for group in {str(row["group"]) for row in results}:
+        rows = [row for row in results if row["group"] == group]
+        spread[group] = max(float(r["whole_string_accuracy"]) for r in rows) - min(
+            float(r["whole_string_accuracy"]) for r in rows
+        )
+    lines = [
+        "## 结论",
+        "",
         "最终提交的组合是 `checksum=check_digit` + `rectify=perspective` "
-        "+ `orientation=tta_180` + `detector_conf=0.25` + `tau=0.40`。"
-        "三条结论最重要：\n\n"
-        "1. **透视矫正相对轴对齐裁剪提升约 17pt**，说明检测阶段必须输出旋转框，"
-        "用水平框会把倾斜箱号压扁。\n"
-        "2. **0/180 度 TTA 相对单向识别提升约 20pt**，因为约 46% 的训练裁剪本身是倒置的"
-        "（集装箱可能被吊起翻转），没有方向消歧就无法工作。\n"
-        "3. **拒识只能依据置信度**。把「校验不过」也当作拒识，会把只差一位的读数变成整串"
-        "错误，同时抬高准确率与 CER 的损失；正确做法是修好校验位，再把残余不合法率作为"
-        "诊断指标报告。\n\n"
-        f"在验证集上单点最优变体为 `{best['group']}/{best['name']}`"
+        "+ `orientation=tta_180` + `detector_conf=0.25` + `tau=0.40` "
+        "+ 三模型概率集成。各项决策的净贡献（同组最优与最差的差值）：",
+        "",
+        f"- 训练数据与模型组合：**{spread.get('training', 0.0) * 100:.2f}pt**"
+        "（真值框 → 真值框+检测框 → 三模型集成，这是最大的一块）",
+        f"- 透视矫正 vs 轴对齐裁剪：**{spread.get('rectify', 0.0) * 100:.2f}pt**，"
+        "说明检测阶段必须输出旋转框",
+        f"- 阅读方向 0/180 度 TTA：**{spread.get('orientation', 0.0) * 100:.2f}pt**，"
+        "因为约 46% 的训练裁剪本身是倒置的",
+        f"- ISO 6346 校验位纠错：**{spread.get('checksum', 0.0) * 100:.2f}pt**",
+        f"- 拒识阈值：**{spread.get('rejection', 0.0) * 100:.2f}pt**",
+        "",
+        "另一个同样重要的结论：把「校验不过」也当作拒识，会同时污染整串准确率与 CER，"
+        "正确做法是修好校验位、只按置信度拒识。",
+        "",
+        f"单点最优变体为 `{best['group']}/{best['name']}`"
         f"（整串准确率 {float(best['whole_string_accuracy']):.2%}）。"
-        "选择组合时优先保证拒识率不超过 8%，其次才比较整串准确率。\n"
-    )
+        "选择组合时优先保证拒识率不超过 8%，其次才比较整串准确率。",
+        "",
+    ]
+    return chr(10).join(lines)
 
 
 if __name__ == "__main__":
