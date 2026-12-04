@@ -14,6 +14,7 @@ import numpy as np
 
 from .config import INFERENCE, MODEL_DIR, InferenceConfig
 from .geometry import (
+    expand_quad,
     order_quad,
     polygon_iou,
     quad_aspect,
@@ -56,6 +57,8 @@ class ContainerCodePipeline:
             if not self.config.min_aspect <= quad_aspect(quad) <= self.config.max_aspect:
                 continue
             region = axis_aligned_quad(quad) if self.config.rectify_mode == "axis_aligned" else quad
+            if self.config.box_scale != 1.0:
+                region = expand_quad(region, self.config.box_scale - 1.0)
             output = self.read_region(image, region)
             predictions.append(
                 Prediction(

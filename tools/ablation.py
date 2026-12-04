@@ -168,6 +168,7 @@ def render(results: list[dict[str, object]]) -> str:
         "rectify": "透视矫正 vs 轴对齐裁剪",
         "orientation": "阅读方向消歧（0/180 TTA）",
         "detector_conf": "检测置信度阈值",
+        "box_scale": "检测框几何标定（推理参数，零成本）",
         "training": "训练数据与模型组合",
         "rejection": "拒识阈值 τ（精度—覆盖率权衡）",
     }
@@ -236,6 +237,11 @@ def _comment(group: str, rows: list[dict[str, object]]) -> str:
             "把真值框与检测框双份都喂给模型、并做三模型集成之后，"
             "识别器对残余方向错误已经不那么敏感，所以这一项单独看只剩约 1pt；"
             "但在早期单模型上它是 15pt 量级的决策，属于必须保留的兜底。"
+        ),
+        "box_scale": (
+            f"把检测框按 {best['name'].replace('scale_', '')} 倍外扩后再做透视矫正，"
+            f"整串准确率再涨 {delta:.2%}。原因是 YOLO-OBB 的框会略微切掉首尾字符，"
+            "外扩约 8% 能把它们找回来。这是纯推理参数，不增加任何时延。"
         ),
         "training": (
             "这一组串起训练侧的全部改动。`glyphmix_negative` 是一个负结果：把每个裁剪切成 11 个字符"

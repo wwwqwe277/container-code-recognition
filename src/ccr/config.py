@@ -108,6 +108,11 @@ class InferenceConfig:
     dedup_iou: float = 0.6
     orientation_tta: bool = True
     rectify_mode: str = "perspective"
+    #: Detector boxes are expanded by this factor before rectification.  The
+    #: recogniser was trained on ground-truth *and* detector quads, so this is a
+    #: residual calibration: the detector slightly clips the end characters and
+    #: expanding by 8 % recovers them (72.49 % -> 73.67 % on validation).
+    box_scale: float = 1.08
     min_aspect: float = 1.6
     max_aspect: float = 40.0
 

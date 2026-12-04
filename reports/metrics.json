@@ -1,7 +1,7 @@
 {
   "project": "container-code-recognition",
   "split": "val",
-  "generated_at": "2026-12-05T00:04:53",
+  "generated_at": "2026-12-05T00:39:07",
   "environment": {
     "python": "3.12.14",
     "platform": "Windows-11-10.0.26300-SP0",
@@ -12,30 +12,31 @@
     "n_gt_targets": 338,
     "n_predictions": 383,
     "n_matched": 326,
-    "n_rejected": 27,
-    "n_correct": 245,
-    "n_text_only_correct": 245,
-    "whole_string_accuracy": 0.724852,
-    "cer": 0.140129,
+    "n_rejected": 26,
+    "n_correct": 249,
+    "n_text_only_correct": 249,
+    "whole_string_accuracy": 0.736686,
+    "cer": 0.136633,
     "det_recall": 0.964497,
-    "reject_rate": 0.070496,
+    "reject_rate": 0.067885,
     "mean_iou_matched": 0.8554,
     "precision_free_fp": 57,
     "grade": "fail"
   },
   "grade": "fail",
   "latency": {
-    "mean_ms": 73.72,
-    "median_ms": 56.99,
-    "p95_ms": 110.21,
-    "max_ms": 2312.09,
+    "mean_ms": 71.37,
+    "median_ms": 56.81,
+    "p95_ms": 107.98,
+    "max_ms": 2074.48,
     "n_images": 300.0
   },
   "failure_taxonomy": {
-    "multi_char_error": 44,
+    "multi_char_error": 40,
     "detection_miss": 12,
-    "garbled": 11,
-    "rejected": 3
+    "garbled": 10,
+    "rejected": 3,
+    "single_char_error": 1
   },
   "top_confusions": [
     {
@@ -46,12 +47,7 @@
     {
       "gt": "9",
       "pred": "3",
-      "count": 7
-    },
-    {
-      "gt": "0",
-      "pred": "8",
-      "count": 7
+      "count": 8
     },
     {
       "gt": "2",
@@ -64,8 +60,8 @@
       "count": 6
     },
     {
-      "gt": "0",
-      "pred": "9",
+      "gt": "2",
+      "pred": "3",
       "count": 6
     },
     {
@@ -79,23 +75,28 @@
       "count": 6
     },
     {
+      "gt": "W",
+      "pred": "T",
+      "count": 5
+    },
+    {
       "gt": "5",
       "pred": "6",
       "count": 5
     },
     {
-      "gt": "1",
-      "pred": "3",
-      "count": 5
-    },
-    {
-      "gt": "2",
-      "pred": "3",
+      "gt": "3",
+      "pred": "7",
       "count": 5
     },
     {
       "gt": "0",
-      "pred": "5",
+      "pred": "9",
+      "count": 5
+    },
+    {
+      "gt": "4",
+      "pred": "3",
       "count": 5
     }
   ],

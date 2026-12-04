@@ -59,3 +59,4 @@ _fix_abl3.py
 _glyphmix_preview.png
 reports/metrics_glyphmix.json
 models/recognizer_gm.pt
+_fix_boxscale.py
