@@ -36,6 +36,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--device", default=None)
     parser.add_argument("--out", default=str(PROJECT_ROOT / "baseline" / "results.json"))
     parser.add_argument("--max-images", type=int, default=0)
+    parser.add_argument(
+        "--skip-ppocr", action="store_true", help="reuse the cached zero-shot result"
+    )
     return parser.parse_args(argv)
 
 
@@ -50,7 +53,15 @@ def main(argv: list[str] | None = None) -> int:
 
     results: dict[str, object] = {}
     results["classical"] = run_classical(samples, targets, resolve_device(args.device))
-    results["ppocr_zero_shot"] = run_ppocr(samples, targets)
+    if args.skip_ppocr:
+        cached = PROJECT_ROOT / "baseline" / "ppocr_result.json"
+        results["ppocr_zero_shot"] = (
+            json.loads(cached.read_text(encoding="utf-8"))
+            if cached.exists()
+            else {"error": "no cached zero-shot result"}
+        )
+    else:
+        results["ppocr_zero_shot"] = run_ppocr(samples, targets)
 
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)

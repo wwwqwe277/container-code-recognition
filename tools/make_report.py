@@ -117,7 +117,7 @@ def build_figures(metrics: dict[str, object], limit: int) -> dict[str, list[Path
         name = f"{'good' if all_correct else 'bad'}_{Path(sample.image_id).stem}.png"
         target_bucket.append(
             draw_predictions(
-                _load(sample.path),
+                _load_small(sample.path),
                 outputs,
                 sample.targets,
                 FIGURES / name,
@@ -145,11 +145,11 @@ def build_figures(metrics: dict[str, object], limit: int) -> dict[str, list[Path
     return figures
 
 
-def _load(path: str) -> object:
-    """Load an RGB image."""
-    from ccr.imageops import load_rgb
+def _load_small(path: str, long_side: int = 1000) -> object:
+    """Load an RGB image downscaled for embedding in the report."""
+    from ccr.imageops import load_rgb, resize_long_side
 
-    return load_rgb(path)
+    return resize_long_side(load_rgb(path), long_side)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -331,7 +331,13 @@ def main(argv: list[str] | None = None) -> int:
     for path in figures.get("good", [])[:2]:
         story.append(Image(str(path), width=16 * cm, height=9 * cm))
     if "crops" in figures:
-        story.append(para("矫正后的条带与逐条预测：", small))
+        story.append(
+            para(
+                "透视矫正后的训练条带（320x48）。注意其中约 46% 的条带本身是 180 度倒置的——"
+                "集装箱可能被吊起翻转，这是识别前必须先做方向消歧的原因；图中标签为人工真值。",
+                small,
+            )
+        )
         story.append(Image(str(figures["crops"][0]), width=16 * cm, height=4 * cm))
 
     story.append(para("6. 消融实验", heading))

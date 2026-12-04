@@ -1,0 +1,36 @@
+{
+  "classical": {
+    "n_images": null,
+    "n_gt_targets": 117,
+    "n_predictions": 141,
+    "n_matched": 110,
+    "n_rejected": 13,
+    "n_correct": 0,
+    "n_text_only_correct": 0,
+    "whole_string_accuracy": 0.0,
+    "cer": 0.732712,
+    "det_recall": 0.940171,
+    "reject_rate": 0.092199,
+    "mean_iou_matched": 0.8578,
+    "precision_free_fp": 31,
+    "grade": "fail",
+    "seconds": 7.8
+  },
+  "ppocr_zero_shot": {
+    "n_images": 100,
+    "n_gt_targets": 117,
+    "n_predictions": 36,
+    "n_matched": 32,
+    "n_rejected": 8,
+    "n_correct": 27,
+    "n_text_only_correct": 27,
+    "whole_string_accuracy": 0.230769,
+    "cer": 0.769231,
+    "det_recall": 0.273504,
+    "reject_rate": 0.222222,
+    "mean_iou_matched": 0.828,
+    "precision_free_fp": 4,
+    "grade": "fail",
+    "seconds": 490.5
+  }
+}

@@ -78,6 +78,10 @@ class ClassicalRecognizer:
         """Return the recognised string with a nearest-neighbour based score."""
         from ccr.pipeline import RecognizerOutput
 
+        if crop.ndim == 3:
+            crop = (0.299 * crop[:, :, 0] + 0.587 * crop[:, :, 1] + 0.114 * crop[:, :, 2]).astype(
+                np.uint8
+            )
         chosen: list[int] = []
         margins: list[float] = []
         for slot in range(N_SLOTS):

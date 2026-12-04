@@ -11,29 +11,31 @@
 
 SHELL := /bin/bash
 PYTHON ?= python
-VENV ?= .venv
-VENV_PY := $(VENV)/bin/$(PYTHON)
-ifeq ($(OS),Windows_NT)
-VENV_PY := $(VENV)/Scripts/python.exe
-endif
+SRC := src
 
 DATA_ROOT ?= data/student_release
 export CCR_DATA_ROOT := $(abspath $(DATA_ROOT))
+# The package is also installed in editable mode by `setup`; the explicit
+# PYTHONPATH keeps `make eval` working in environments where that step was
+# skipped or blocked by a package index.
+export PYTHONPATH := $(SRC)
 
 .PHONY: help setup data eval test lint train-det train-rec all clean
 
 help:
-	@echo "make setup    - install pinned dependencies"
-	@echo "make data     - build derived datasets from $(DATA_ROOT)"
-	@echo "make eval     - validate and write reports/metrics.json"
-	@echo "make test     - unit tests with coverage"
-	@echo "make lint     - ruff check"
+	@echo "make setup     - install pinned dependencies"
+	@echo "make data      - build derived datasets from $(DATA_ROOT)"
+	@echo "make eval      - validate and write reports/metrics.json"
+	@echo "make test      - unit tests with coverage"
+	@echo "make lint      - ruff check + format check"
 	@echo "make train-det - fine-tune the YOLO-OBB detector"
 	@echo "make train-rec - train the eleven-slot recogniser"
+	@echo "make report    - regenerate reports/final_report.pdf"
 
 setup:
 	$(PYTHON) -m pip install --upgrade pip
 	$(PYTHON) -m pip install -r requirements.txt
+	$(PYTHON) -m pip install -r requirements-dev.txt
 	$(PYTHON) -m pip install -e . --no-deps
 
 data:
@@ -46,14 +48,17 @@ test:
 	$(PYTHON) -m pytest tests --cov=ccr --cov-report=term-missing --cov-report=xml
 
 lint:
-	$(PYTHON) -m ruff check src tools tests predict.py
-	$(PYTHON) -m ruff format --check src tools tests predict.py
+	$(PYTHON) -m ruff check src tools tests baseline predict.py
+	$(PYTHON) -m ruff format --check src tools tests baseline predict.py
 
 train-det:
 	$(PYTHON) tools/train_detector.py
 
 train-rec:
 	$(PYTHON) tools/train_recognizer.py
+
+report:
+	$(PYTHON) tools/make_report.py
 
 all: setup data eval test
 

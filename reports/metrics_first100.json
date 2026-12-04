@@ -1,0 +1,121 @@
+{
+  "project": "container-code-recognition",
+  "split": "val",
+  "generated_at": "2026-12-04T23:06:43",
+  "environment": {
+    "python": "3.12.14",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "device": "cuda"
+  },
+  "metrics": {
+    "n_images": 100,
+    "n_gt_targets": 117,
+    "n_predictions": 141,
+    "n_matched": 110,
+    "n_rejected": 13,
+    "n_correct": 64,
+    "n_text_only_correct": 64,
+    "whole_string_accuracy": 0.547009,
+    "cer": 0.200466,
+    "det_recall": 0.940171,
+    "reject_rate": 0.092199,
+    "mean_iou_matched": 0.8578,
+    "precision_free_fp": 31,
+    "grade": "fail"
+  },
+  "grade": "fail",
+  "latency": {
+    "mean_ms": 67.3,
+    "median_ms": 43.0,
+    "p95_ms": 69.43,
+    "max_ms": 2122.93,
+    "n_images": 100.0
+  },
+  "failure_taxonomy": {
+    "multi_char_error": 28,
+    "garbled": 13,
+    "detection_miss": 7,
+    "single_char_error": 2,
+    "rejected": 1
+  },
+  "top_confusions": [
+    {
+      "gt": "1",
+      "pred": "7",
+      "count": 5
+    },
+    {
+      "gt": "0",
+      "pred": "9",
+      "count": 4
+    },
+    {
+      "gt": "9",
+      "pred": "5",
+      "count": 4
+    },
+    {
+      "gt": "5",
+      "pred": "6",
+      "count": 3
+    },
+    {
+      "gt": "9",
+      "pred": "6",
+      "count": 3
+    },
+    {
+      "gt": "3",
+      "pred": "0",
+      "count": 3
+    },
+    {
+      "gt": "6",
+      "pred": "0",
+      "count": 3
+    },
+    {
+      "gt": "3",
+      "pred": "2",
+      "count": 3
+    },
+    {
+      "gt": "0",
+      "pred": "3",
+      "count": 3
+    },
+    {
+      "gt": "0",
+      "pred": "7",
+      "count": 3
+    },
+    {
+      "gt": "5",
+      "pred": "2",
+      "count": 3
+    },
+    {
+      "gt": "F",
+      "pred": "E",
+      "count": 3
+    }
+  ],
+  "thresholds": {
+    "whole_string_accuracy": {
+      "pass": 0.85,
+      "good": 0.9,
+      "excellent": 0.94
+    },
+    "cer": {
+      "pass": 0.06,
+      "good": 0.03,
+      "excellent": 0.015
+    },
+    "det_recall": {
+      "pass": 0.9,
+      "good": 0.95,
+      "excellent": 0.98
+    },
+    "reject_rate_max": 0.08
+  }
+}
