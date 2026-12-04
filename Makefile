@@ -40,6 +40,7 @@ setup:
 
 data:
 	$(PYTHON) tools/prepare_data.py --data-root $(DATA_ROOT) --resolve-rotation
+	$(PYTHON) tools/prepare_rec_from_detector.py
 
 eval:
 	$(PYTHON) -m ccr.evaluate --split val

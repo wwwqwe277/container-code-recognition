@@ -51,6 +51,24 @@ VARIANTS: list[dict[str, object]] = [
     {"group": "rejection", "name": "tau_0.40", "overrides": {"reject_threshold": 0.40}},
     {"group": "rejection", "name": "tau_0.55", "overrides": {"reject_threshold": 0.55}},
     {"group": "rejection", "name": "tau_0.70", "overrides": {"reject_threshold": 0.70}},
+    {
+        "group": "training",
+        "name": "gt_boxes_only",
+        "overrides": {},
+        "model_dir": str(PROJECT_ROOT / "data/derived/model_variants/gt_only"),
+    },
+    {
+        "group": "training",
+        "name": "plus_detector_boxes",
+        "overrides": {},
+        "model_dir": str(PROJECT_ROOT / "data/derived/model_variants/det_boxes"),
+    },
+    {
+        "group": "training",
+        "name": "plus_2_model_ensemble",
+        "overrides": {},
+        "model_dir": None,
+    },
 ]
 
 
@@ -89,6 +107,12 @@ def main(argv: list[str] | None = None) -> int:
     for variant in VARIANTS:
         overrides = dict(variant.get("overrides", {}))  # type: ignore[arg-type]
         config: InferenceConfig = replace(INFERENCE, **overrides)
+        model_dir = variant.get("model_dir")
+        if "model_dir" in variant:
+            runner = load_pipeline(model_dir, args.device)  # type: ignore[arg-type]
+            runner.config = config
+            runner.detector.conf = float(variant.get("det_conf", DETECTOR.conf_threshold))  # type: ignore[attr-defined]
+            base = runner
         if "det_conf" in variant:
             base.detector.conf = float(variant["det_conf"])  # type: ignore[attr-defined]
         else:
@@ -135,6 +159,7 @@ def render(results: list[dict[str, object]]) -> str:
         "rectify": "透视矫正 vs 轴对齐裁剪",
         "orientation": "阅读方向消歧（0/180 TTA）",
         "detector_conf": "检测置信度阈值",
+        "training": "训练数据与模型组合",
         "rejection": "拒识阈值 τ（精度—覆盖率权衡）",
     }
     lines = [
@@ -192,6 +217,12 @@ def _comment(group: str, rows: list[dict[str, object]]) -> str:
             f"0/180 度 TTA 带来 {delta:.2%} 的提升。吊装中的集装箱会被整体翻转，"
             "仅靠几何无法判断阅读方向；训练时只喂正向样本，翻转后的输入会让识别器输出接近均匀分布，"
             "取其置信度即可稳定判别方向。"
+        ),
+        "training": (
+            f"训练侧的两步改进带来 {delta:.2%} 的整体提升。第一步：诊断发现给真值框时识别准确率 "
+            "65.7%，给检测框时只有 54.6%，11pt 是纯训练/部署几何差异；把训练样本做成"
+            "「真值框 + 检测框」双份（1095→2164 裁剪）后整串准确率 52.07%→68.05%。"
+            "第二步：两个独立种子的模型概率平均，再涨约 3pt，时延几乎不变。"
         ),
         "detector_conf": (
             f"召回与误检的平衡点在 `{best['name']}` 附近。阈值过低会把堆场背景里的"

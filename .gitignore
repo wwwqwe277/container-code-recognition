@@ -42,3 +42,14 @@ _oracle_probe.py
 _overfit_test.py
 _synth_preview.png
 pytest-of-*/
+
+# Scratch / one-off diagnostics
+_diag_boxes.py
+_gh_device_start.py
+_gh_device_poll.py
+_keep_awake.cs
+.gh_device.json
+reports/metrics_detbox.json
+reports/metrics_ensemble.json
+reports/metrics_ensemble3.json
+reports/metrics_first100.json

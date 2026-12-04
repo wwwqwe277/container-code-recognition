@@ -1,0 +1,7 @@
+{
+  "checkpoints": [
+    "recognizer.pt",
+    "recognizer_s7.pt",
+    "recognizer_s13.pt"
+  ]
+}

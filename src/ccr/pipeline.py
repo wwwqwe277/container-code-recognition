@@ -166,13 +166,26 @@ def load_pipeline(
     model_dir: str | Path | None = None,
     device: str | None = None,
 ) -> ContainerCodePipeline:
-    """Load the trained detector and recogniser from disk."""
+    """Load the trained detector and recogniser from disk.
+
+    When ``recognizer_ensemble.json`` is present it lists the checkpoints that
+    make up a probability-averaging ensemble; otherwise the single
+    ``recognizer.pt`` is used.
+    """
+    import json
+
     from .config import resolve_device
     from .det.yolo_obb import YoloObbDetector
+    from .rec.ensemble import EnsembleRunner
     from .rec.infer import SlotRecognizerRunner
 
     directory = Path(model_dir) if model_dir is not None else MODEL_DIR
     runtime = resolve_device(device)
     detector = YoloObbDetector(directory / "detector.pt", device=runtime)
-    recognizer = SlotRecognizerRunner(directory / "recognizer.pt", device=runtime)
+    ensemble_file = directory / "recognizer_ensemble.json"
+    if ensemble_file.exists():
+        members = json.loads(ensemble_file.read_text(encoding="utf-8"))["checkpoints"]
+        recognizer: object = EnsembleRunner([directory / name for name in members], runtime)
+    else:
+        recognizer = SlotRecognizerRunner(directory / "recognizer.pt", device=runtime)
     return ContainerCodePipeline(detector, recognizer, INFERENCE, runtime)

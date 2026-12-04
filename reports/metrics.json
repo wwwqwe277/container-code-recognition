@@ -1,7 +1,7 @@
 {
   "project": "container-code-recognition",
   "split": "val",
-  "generated_at": "2026-12-04T23:09:12",
+  "generated_at": "2026-12-04T23:51:02",
   "environment": {
     "python": "3.12.14",
     "platform": "Windows-11-10.0.26300-SP0",
@@ -12,92 +12,91 @@
     "n_gt_targets": 338,
     "n_predictions": 383,
     "n_matched": 326,
-    "n_rejected": 25,
-    "n_correct": 176,
-    "n_text_only_correct": 176,
-    "whole_string_accuracy": 0.52071,
-    "cer": 0.208714,
+    "n_rejected": 27,
+    "n_correct": 245,
+    "n_text_only_correct": 245,
+    "whole_string_accuracy": 0.724852,
+    "cer": 0.140129,
     "det_recall": 0.964497,
-    "reject_rate": 0.065274,
+    "reject_rate": 0.070496,
     "mean_iou_matched": 0.8554,
     "precision_free_fp": 57,
     "grade": "fail"
   },
   "grade": "fail",
   "latency": {
-    "mean_ms": 56.9,
-    "median_ms": 46.19,
-    "p95_ms": 70.47,
-    "max_ms": 2274.7,
+    "mean_ms": 69.69,
+    "median_ms": 55.27,
+    "p95_ms": 90.02,
+    "max_ms": 2061.85,
     "n_images": 300.0
   },
   "failure_taxonomy": {
-    "multi_char_error": 84,
-    "garbled": 41,
+    "multi_char_error": 44,
     "detection_miss": 12,
-    "rejected": 3,
-    "single_char_error": 2
+    "garbled": 11,
+    "rejected": 3
   },
   "top_confusions": [
     {
-      "gt": "1",
-      "pred": "7",
-      "count": 19
-    },
-    {
-      "gt": "7",
-      "pred": "1",
+      "gt": "F",
+      "pred": "E",
       "count": 10
     },
     {
       "gt": "9",
-      "pred": "6",
-      "count": 10
+      "pred": "3",
+      "count": 7
     },
     {
-      "gt": "4",
-      "pred": "6",
-      "count": 10
-    },
-    {
-      "gt": "3",
-      "pred": "2",
-      "count": 9
-    },
-    {
-      "gt": "8",
-      "pred": "6",
-      "count": 9
-    },
-    {
-      "gt": "9",
+      "gt": "0",
       "pred": "8",
-      "count": 9
+      "count": 7
     },
     {
       "gt": "2",
       "pred": "0",
-      "count": 9
+      "count": 7
+    },
+    {
+      "gt": "2",
+      "pred": "1",
+      "count": 6
     },
     {
       "gt": "0",
       "pred": "9",
-      "count": 8
+      "count": 6
     },
     {
-      "gt": "0",
-      "pred": "1",
-      "count": 8
+      "gt": "5",
+      "pred": "0",
+      "count": 6
     },
     {
       "gt": "3",
       "pred": "0",
-      "count": 8
+      "count": 6
     },
     {
       "gt": "5",
-      "pred": "9",
-      "count": 8
+      "pred": "6",
+      "count": 5
+    },
+    {
+      "gt": "1",
+      "pred": "3",
+      "count": 5
+    },
+    {
+      "gt": "2",
+      "pred": "3",
+      "count": 5
+    },
+    {
+      "gt": "0",
+      "pred": "5",
+      "count": 5
     }
   ],
   "thresholds": {
