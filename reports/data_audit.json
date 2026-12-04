@@ -1,0 +1,20 @@
+{
+  "per_split": {
+    "train": {
+      "n_images": 900,
+      "n_targets": 1095,
+      "n_unique_texts": 627,
+      "n_ignore_regions": 600
+    },
+    "val": {
+      "n_images": 300,
+      "n_targets": 338,
+      "n_unique_texts": 186,
+      "n_ignore_regions": 198
+    }
+  },
+  "shared_container_numbers": {
+    "train<->val": 0
+  },
+  "has_leakage": false
+}

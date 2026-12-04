@@ -1,0 +1,4 @@
+# Offline tooling: only needed to regenerate the datasets and the report.
+# `predict.py` and `make eval` never import these.
+rapidocr-onnxruntime==1.4.4
+onnxruntime==1.23.2

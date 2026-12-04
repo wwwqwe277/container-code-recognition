@@ -1,0 +1,19 @@
+# Core runtime, pinned to the versions used for the reported results.
+# Verified on Windows 11 with CPython 3.12.14 (see README "Environment").
+numpy==2.5.5
+Pillow==13.0.0
+opencv-python==5.1.0.95
+PyYAML==6.0.4
+torch==2.9.1
+torchvision==0.24.1
+ultralytics==8.4.226
+
+# NOTE on CUDA
+# ------------
+# On Linux the default PyPI wheels of torch already bundle CUDA.  On Windows the
+# PyPI wheel is CPU-only; for training on a GPU install the matching CUDA build
+# from the official index first, e.g.
+#   pip install torch==2.9.1 torchvision==0.24.1 \
+#       --index-url https://download.pytorch.org/whl/cu126
+# `make eval` and `predict.py` run on CPU as well, so the CPU wheel is enough to
+# reproduce reports/metrics.json.

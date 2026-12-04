@@ -1,0 +1,17 @@
+{
+  "n_images": 100,
+  "n_gt_targets": 117,
+  "n_predictions": 36,
+  "n_matched": 32,
+  "n_rejected": 8,
+  "n_correct": 27,
+  "n_text_only_correct": 27,
+  "whole_string_accuracy": 0.230769,
+  "cer": 0.769231,
+  "det_recall": 0.273504,
+  "reject_rate": 0.222222,
+  "mean_iou_matched": 0.828,
+  "precision_free_fp": 4,
+  "grade": "fail",
+  "seconds": 490.5
+}

@@ -1,0 +1,178 @@
+"""The trained pipeline: analyse one image and return predictions.
+
+The module is deliberately free of hidden state so that ``predict()`` satisfies
+the contract in section 1.4 of the brief: no network access, no label reads and
+no dependence on global mutable state beyond the lazily created singleton
+pipeline used by ``predict.py``.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+
+from .config import INFERENCE, MODEL_DIR, InferenceConfig
+from .geometry import (
+    order_quad,
+    polygon_iou,
+    quad_aspect,
+    quad_bounds,
+    reading_order,
+)
+from .imageops import load_rgb, rectify
+from .iso6346 import repair
+from .types import Prediction, RecognizerOutput
+
+MIN_ASPECT = 1.6
+MAX_ASPECT = 40.0
+
+
+class ContainerCodePipeline:
+    """End-to-end detector + recogniser + post-processing pipeline."""
+
+    def __init__(
+        self,
+        detector: object,
+        recognizer: object,
+        config: InferenceConfig = INFERENCE,
+        device: str = "cpu",
+    ) -> None:
+        self.detector = detector
+        self.recognizer = recognizer
+        self.config = config
+        self.device = device
+
+    def predict_image(self, image_path: str | Path) -> list[Prediction]:
+        """Run the whole pipeline on one image file."""
+        image = load_rgb(image_path)
+        return self.predict_array(image)
+
+    def predict_array(self, image: np.ndarray) -> list[Prediction]:
+        """Run the whole pipeline on an RGB ``uint8`` array."""
+        boxes = self.detector.detect(image)  # type: ignore[attr-defined]
+        predictions: list[Prediction] = []
+        for quad, det_score in boxes:
+            if not self.config.min_aspect <= quad_aspect(quad) <= self.config.max_aspect:
+                continue
+            region = axis_aligned_quad(quad) if self.config.rectify_mode == "axis_aligned" else quad
+            output = self.read_region(image, region)
+            predictions.append(
+                Prediction(
+                    quad=order_quad(quad),
+                    text=output.text,
+                    score=float(min(det_score, output.score)),
+                    slot_probs=output.slot_probs,
+                    raw_text=output.text,
+                )
+            )
+        predictions = deduplicate(predictions, self.config.dedup_iou)
+        predictions = apply_checksum_repair(predictions, self.config.checksum_repair)
+        apply_rejection(predictions, self.config.reject_threshold)
+        order = reading_order([p.quad for p in predictions])
+        return [predictions[i] for i in order]
+
+    def read_region(self, image: np.ndarray, quad: object) -> RecognizerOutput:
+        """Recognise one text region, resolving the 0/180 degree ambiguity.
+
+        The rectification already maps the long side of the region onto the
+        horizontal axis, so only an upside-down reading remains ambiguous.  Both
+        candidates are decoded and the one the recogniser is more confident
+        about wins; for a model trained on upright text the flipped candidate
+        collapses to a near-uniform distribution.
+        """
+        crop = rectify(image, quad, self.recognizer.width, self.recognizer.height)  # type: ignore[attr-defined]
+        upright = self.recognizer.recognize(crop)  # type: ignore[attr-defined]
+        if not self.config.orientation_tta:
+            return upright
+        flipped = self.recognizer.recognize(np.rot90(crop, k=2))  # type: ignore[attr-defined]
+        if flipped.score > upright.score + 1e-9:
+            return flipped
+        return upright
+
+
+def axis_aligned_quad(quad: object) -> np.ndarray:
+    """Return the axis-aligned bounding box of *quad* as a canonical quad.
+
+    Used only by the rectification ablation, which quantifies how much the
+    perspective warp contributes over a plain rectangular crop.
+    """
+    x1, y1, x2, y2 = quad_bounds(quad)
+    return np.array([[x1, y1], [x2, y1], [x2, y2], [x1, y2]], dtype=np.float64)
+
+
+def deduplicate(predictions: list[Prediction], iou_threshold: float) -> list[Prediction]:
+    """Drop duplicate detections of the same region, keeping the best score."""
+    if len(predictions) <= 1:
+        return predictions
+    ranked = sorted(predictions, key=lambda p: p.score, reverse=True)
+    kept: list[Prediction] = []
+    for candidate in ranked:
+        if any(polygon_iou(candidate.quad, other.quad) > iou_threshold for other in kept):
+            continue
+        kept.append(candidate)
+    kept.sort(key=lambda p: (p.quad[:, 1].mean(), p.quad[:, 0].mean()))
+    return kept
+
+
+def apply_checksum_repair(predictions: list[Prediction], strategy: str) -> list[Prediction]:
+    """Apply ISO 6346 correction to every prediction.
+
+    ``none`` disables the step, ``check_digit`` force-rewrites the eleventh
+    character and ``likelihood`` only accepts a checksum-consistent edit when it
+    raises the recogniser likelihood of the string.
+    """
+    if strategy == "none":
+        return predictions
+    from .iso6346 import repair_check_digit_only
+
+    for prediction in predictions:
+        if strategy == "check_digit":
+            result = repair_check_digit_only(prediction.text)
+        elif strategy == "likelihood" and prediction.slot_probs is not None:
+            scores = _slot_score_dicts(prediction.slot_probs)
+            result = repair(prediction.text, scores, force_valid=False)
+        else:
+            result = repair(prediction.text, None, force_valid=False)
+        prediction.text = result.code
+    return predictions
+
+
+def _slot_score_dicts(slot_probs: list[np.ndarray]) -> list[dict[str, float]]:
+    """Convert per-slot probability vectors into per-slot dictionaries."""
+    from .charset import SLOT_VOCABS
+
+    return [
+        {ch: float(prob) for ch, prob in zip(SLOT_VOCABS[pos], slot_probs[pos], strict=True)}
+        for pos in range(len(slot_probs))
+    ]
+
+
+def apply_rejection(predictions: list[Prediction], threshold: float) -> None:
+    """Mark low-confidence predictions as rejected in place.
+
+    Only the confidence is used.  Rejecting on ISO 6346 validity would be
+    tempting but harmful: a rejected target is still scored against the full
+    11-character ground truth, so turning a nearly correct reading into a
+    rejection makes both the whole-string accuracy and the CER worse.  Validity
+    is repaired instead (see :func:`apply_checksum_repair`) and the residual
+    invalid rate is reported as a diagnostic.
+    """
+    for prediction in predictions:
+        prediction.rejected = bool(prediction.score < threshold)
+
+
+def load_pipeline(
+    model_dir: str | Path | None = None,
+    device: str | None = None,
+) -> ContainerCodePipeline:
+    """Load the trained detector and recogniser from disk."""
+    from .config import resolve_device
+    from .det.yolo_obb import YoloObbDetector
+    from .rec.infer import SlotRecognizerRunner
+
+    directory = Path(model_dir) if model_dir is not None else MODEL_DIR
+    runtime = resolve_device(device)
+    detector = YoloObbDetector(directory / "detector.pt", device=runtime)
+    recognizer = SlotRecognizerRunner(directory / "recognizer.pt", device=runtime)
+    return ContainerCodePipeline(detector, recognizer, INFERENCE, runtime)

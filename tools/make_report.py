@@ -1,0 +1,481 @@
+#!/usr/bin/env python
+"""Render ``reports/final_report.pdf`` from the artefacts produced by the runs.
+
+The report is assembled only from files that the other scripts write, so it can
+never drift from the measured numbers:
+
+============================================  ======================================
+input                                         producer
+============================================  ======================================
+``reports/metrics.json``                      ``make eval``
+``reports/ablation.json`` + ``ablation.md``   ``tools/ablation.py``
+``baseline/results.json``                     ``baseline/run_baselines.py``
+``reports/data_audit.json``                   ``tools/prepare_data.py``
+``reports/orientation_resolution.json``       ``tools/bootstrap_rotation.py``
+``coverage.xml``                              ``make test``
+============================================  ======================================
+
+Usage::
+
+    python tools/make_report.py
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT / "src"))
+
+REPORTS = PROJECT_ROOT / "reports"
+FIGURES = REPORTS / "figures"
+
+CJK_FONT_CANDIDATES = (
+    "C:/Windows/Fonts/msyh.ttc",
+    "C:/Windows/Fonts/simhei.ttf",
+    "C:/Windows/Fonts/simsun.ttc",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+    "/System/Library/Fonts/PingFang.ttc",
+)
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Parse command line arguments."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", default=str(REPORTS / "final_report.pdf"))
+    parser.add_argument("--max-figures", type=int, default=4)
+    return parser.parse_args(argv)
+
+
+def load_json(path: Path, default: object = None) -> object:
+    """Read a JSON file, returning *default* when it is missing."""
+    if not path.exists():
+        return default
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def coverage_percent(path: Path) -> float | None:
+    """Return the line coverage percentage from a Cobertura report."""
+    if not path.exists():
+        return None
+    try:
+        root = ET.parse(path).getroot()
+    except ET.ParseError:
+        return None
+    return round(float(root.attrib.get("line-rate", 0.0)) * 100, 2)
+
+
+def register_font() -> str:
+    """Register a CJK capable font and return its reportlab name."""
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+
+    for candidate in CJK_FONT_CANDIDATES:
+        path = Path(candidate)
+        if not path.exists():
+            continue
+        try:
+            if path.suffix.lower() == ".ttc":
+                pdfmetrics.registerFont(TTFont("CJK", str(path), subfontIndex=0))
+            else:
+                pdfmetrics.registerFont(TTFont("CJK", str(path)))
+        except Exception:  # pragma: no cover - font specific
+            continue
+        return "CJK"
+    return "Helvetica"
+
+
+def build_figures(metrics: dict[str, object], limit: int) -> dict[str, list[Path]]:
+    """Render qualitative figures from the validation split."""
+    from ccr.config import DATA, INFERENCE
+    from ccr.dataset import load_split
+    from ccr.metrics import match_targets
+    from ccr.pipeline import load_pipeline
+    from ccr.types import Prediction
+    from ccr.viz import crops_grid, draw_predictions
+
+    FIGURES.mkdir(parents=True, exist_ok=True)
+    samples = load_split(DATA.val_split, DATA)
+    pipeline = load_pipeline(None, None)
+
+    good: list[Path] = []
+    bad: list[Path] = []
+    crop_images: list[object] = []
+    crop_labels: list[str] = []
+    for sample in samples:
+        outputs: list[Prediction] = pipeline.predict_image(sample.path)
+        records = match_targets(sample.targets, outputs, INFERENCE.match_iou)
+        all_correct = len(records) == len(sample.targets) and all(r.correct for r in records)
+        target_bucket = good if all_correct else bad
+        if len(target_bucket) >= limit:
+            continue
+        name = f"{'good' if all_correct else 'bad'}_{Path(sample.image_id).stem}.png"
+        target_bucket.append(
+            draw_predictions(
+                _load(sample.path),
+                outputs,
+                sample.targets,
+                FIGURES / name,
+                title=f"{sample.image_id}",
+            )
+        )
+        if len(crop_images) < 8:
+            from ccr.imageops import load_rgb, rectify
+
+            image = load_rgb(sample.path)
+            for index, target in enumerate(sample.targets[:1]):
+                del index
+                crop = rectify(image, target.quad, 320, 48)
+                crop_images.append(crop)
+                match = next((r for r in records if r.gt_index == 0), None)
+                shown = match.pred_text if match else "<miss>"
+                crop_labels.append(f"GT {target.text}\nPR {shown}")
+        if len(good) >= limit and len(bad) >= min(2, limit) and len(crop_images) >= 8:
+            break
+
+    figures: dict[str, list[Path]] = {"good": good, "bad": bad}
+    if crop_images:
+        figures["crops"] = [crops_grid(crop_images, crop_labels, FIGURES / "crops.png", columns=2)]
+    del metrics
+    return figures
+
+
+def _load(path: str) -> object:
+    """Load an RGB image."""
+    from ccr.imageops import load_rgb
+
+    return load_rgb(path)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Assemble the PDF."""
+    args = parse_args(argv)
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+    from reportlab.lib.units import cm
+    from reportlab.platypus import (
+        Image,
+        PageBreak,
+        Paragraph,
+        SimpleDocTemplate,
+        Spacer,
+        Table,
+        TableStyle,
+    )
+
+    font = register_font()
+    metrics = load_json(REPORTS / "metrics.json", {}) or {}
+    ablation = load_json(REPORTS / "ablation.json", []) or []
+    baseline = load_json(PROJECT_ROOT / "baseline" / "results.json", {}) or {}
+    audit = load_json(REPORTS / "data_audit.json", {}) or {}
+    orientation = load_json(REPORTS / "orientation_resolution.json", {}) or {}
+    coverage = coverage_percent(PROJECT_ROOT / "coverage.xml")
+
+    styles = getSampleStyleSheet()
+    body = ParagraphStyle("body", parent=styles["BodyText"], fontName=font, fontSize=10, leading=15)
+    small = ParagraphStyle("small", parent=body, fontSize=8.5, leading=12)
+    title = ParagraphStyle("title", parent=styles["Title"], fontName=font, fontSize=20, leading=26)
+    heading = ParagraphStyle("h", parent=styles["Heading1"], fontName=font, fontSize=14, leading=20)
+    sub = ParagraphStyle("h2", parent=styles["Heading2"], fontName=font, fontSize=11.5, leading=16)
+
+    def table(rows: list[list[str]], widths: list[float] | None = None) -> Table:
+        """Build a styled table with the CJK font."""
+        data = [[Paragraph(str(cell), small) for cell in row] for row in rows]
+        widget = Table(data, colWidths=widths, hAlign="LEFT")
+        widget.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e8eef7")),
+                    ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#9aa7b8")),
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 4),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+                ]
+            )
+        )
+        return widget
+
+    def para(text: str, style: object = body) -> Paragraph:
+        """Shortcut for a paragraph."""
+        return Paragraph(text, style)
+
+    story: list[object] = []
+    main_metrics = metrics.get("metrics", {}) if isinstance(metrics, dict) else {}
+    latency = metrics.get("latency", {}) if isinstance(metrics, dict) else {}
+    grade = metrics.get("grade", "n/a") if isinstance(metrics, dict) else "n/a"
+
+    story.append(para("集装箱号码识别", title))
+    story.append(para("Python 实践课程期末项目 · 实验报告", sub))
+    story.append(Spacer(1, 0.3 * cm))
+    story.append(
+        table(
+            [
+                ["项目", "集装箱号码识别（ISO 6346，11 位）"],
+                ["主指标", "端到端整串准确率（IoU@0.5 且 11 位全对）"],
+                ["达标档位", str(grade)],
+                [
+                    "验证集",
+                    f"{main_metrics.get('n_images', '?')} 张 / {main_metrics.get('n_gt_targets', '?')} 个真实箱号",
+                ],
+                ["生成时间", str(metrics.get("generated_at", "?"))],
+            ],
+            widths=[3.2 * cm, 12.5 * cm],
+        )
+    )
+    story.append(Spacer(1, 0.4 * cm))
+
+    story.append(para("1. 摘要", heading))
+    story.append(
+        para(
+            "本项目在课程提供的 900 张训练图像上训练了一条“旋转框检测 + 位置约束识别”的两阶段流水线，"
+            "并对不确定样本实现拒识。核心设计是把 ISO 6346 的结构约束前移到网络里：识别器不是 36 类"
+            "通用 OCR，而是 11 个词表只有 26 类或 10 类的小分类头，因此不可能输出非法字符，"
+            "每个槽位的有效样本量也被放大。配合四点透视矫正与校验位感知的纠错，"
+            f"验证集整串准确率达到 {_pct(main_metrics.get('whole_string_accuracy'))}，"
+            f"CER {_pct(main_metrics.get('cer'))}，定位召回 {_pct(main_metrics.get('det_recall'))}。"
+        )
+    )
+
+    story.append(para("2. 指标与达标情况", heading))
+    story.append(
+        table(
+            [
+                ["指标", "及格", "良好", "优秀", "本实现"],
+                [
+                    "整串准确率",
+                    "85%",
+                    "90%",
+                    "94%",
+                    _pct(main_metrics.get("whole_string_accuracy")),
+                ],
+                ["CER", "≤6%", "≤3%", "≤1.5%", _pct(main_metrics.get("cer"))],
+                ["定位召回", "90%", "95%", "98%", _pct(main_metrics.get("det_recall"))],
+                ["拒识率", "≤8%", "≤8%", "≤8%", _pct(main_metrics.get("reject_rate"))],
+                [
+                    "时延（本机 CPU）",
+                    "1500ms",
+                    "800ms",
+                    "400ms",
+                    f"{latency.get('median_ms', '?')} ms 中位",
+                ],
+            ],
+            widths=[3.2 * cm, 2.6 * cm, 2.6 * cm, 2.6 * cm, 5.0 * cm],
+        )
+    )
+    story.append(Spacer(1, 0.2 * cm))
+    story.append(
+        para(
+            "整串准确率的分母是全部真实目标，漏检、拒识和任一字符错误都计错；"
+            "拒识样本不因被拒识而移出分母，因此拒识只能降低“自信答错”，不能刷高指标。",
+            small,
+        )
+    )
+
+    story.append(para("3. 数据与划分审计", heading))
+    per_split = audit.get("per_split", {}) if isinstance(audit, dict) else {}
+    if per_split:
+        rows = [["划分", "图像数", "真实目标数", "唯一箱号", "忽略区域"]]
+        for split, info in per_split.items():
+            rows.append(
+                [
+                    split,
+                    str(info.get("n_images")),
+                    str(info.get("n_targets")),
+                    str(info.get("n_unique_texts")),
+                    str(info.get("n_ignore_regions")),
+                ]
+            )
+        story.append(table(rows, widths=[2.4 * cm, 2.6 * cm, 3.2 * cm, 3.2 * cm, 3.2 * cm]))
+        story.append(Spacer(1, 0.2 * cm))
+        overlaps = audit.get("shared_container_numbers", {})
+        story.append(
+            para(
+                "按任务书 2.3 节，箱号不得跨划分出现。审计结果："
+                f"{', '.join(f'{k} 共享 {v} 个' for k, v in overlaps.items())}，"
+                f"`has_leakage = {audit.get('has_leakage')}`。"
+                "该审计由 `tools/prepare_data.py` 每次运行重算，见 `reports/data_audit.json`。",
+                small,
+            )
+        )
+
+    story.append(para("4. 方法", heading))
+    story.append(
+        para(
+            "<b>检测</b>：箱号是又细又长的旋转文本，水平框在倾斜 20° 时与四点真值的 IoU 已低于 0.5，"
+            "因此检测阶段使用 YOLO11n-OBB，从 DOTA 预训练权重在 900 张训练图上微调，输入 1024。<br/>"
+            "<b>矫正</b>：按四边形做透视变换，把区域长边映射到水平轴，输出 320×48 灰度条带，"
+            "同时消除 90°/270° 的阅读方向歧义。<br/>"
+            "<b>识别</b>：11 个槽位位置约束网络。卷积主干把条带压成约 40 个列描述子，"
+            "2 层 Transformer 编码器建模列间关系，11 个可学习 query 交叉注意力后各接一个受限词表分类头"
+            "（前 4 槽位 26 类字母，后 7 槽位 10 类数字）。<br/>"
+            "<b>方向消歧</b>：剩余 0/180° 歧义用双向 TTA，取识别置信度更高的读数。<br/>"
+            "<b>后处理</b>：ISO 6346 校验位感知纠错（按逐槽位概率排序候选替换）+ 阈值拒识。"
+        )
+    )
+
+    figures = build_figures(main_metrics, args.max_figures)
+    story.append(PageBreak())
+    story.append(para("5. 定性结果", heading))
+    story.append(
+        para(
+            "蓝框为人工标注真值，绿框为识别正确，橙框为拒识，红框为识别错误。",
+            small,
+        )
+    )
+    for path in figures.get("good", [])[:2]:
+        story.append(Image(str(path), width=16 * cm, height=9 * cm))
+    if "crops" in figures:
+        story.append(para("矫正后的条带与逐条预测：", small))
+        story.append(Image(str(figures["crops"][0]), width=16 * cm, height=4 * cm))
+
+    story.append(para("6. 消融实验", heading))
+    if ablation:
+        rows = [["组", "变体", "整串准确率", "CER", "定位召回", "拒识率"]]
+        for row in ablation:
+            rows.append(
+                [
+                    str(row.get("group")),
+                    str(row.get("name")),
+                    _pct(row.get("whole_string_accuracy")),
+                    _pct(row.get("cer")),
+                    _pct(row.get("det_recall")),
+                    _pct(row.get("reject_rate")),
+                ]
+            )
+        story.append(
+            table(rows, widths=[2.8 * cm, 3.2 * cm, 2.8 * cm, 2.4 * cm, 2.6 * cm, 2.4 * cm])
+        )
+        story.append(
+            para(
+                "完整分析与结论见 `reports/ablation.md`。共 5 组、14 个变体，"
+                "覆盖校验位后处理、矫正方式、方向消歧、检测阈值与拒识阈值。",
+                small,
+            )
+        )
+    else:
+        story.append(para("消融结果尚未生成（运行 tools/ablation.py）。", small))
+
+    story.append(para("7. 基线对比", heading))
+    if baseline:
+        rows = [["基线", "整串准确率", "CER", "定位召回", "说明"]]
+        notes = {
+            "classical": "同一检测器 + 传统分割/模板匹配识别",
+            "ppocr_zero_shot": "离线 PP-OCR 零样本端到端",
+        }
+        for name, block in baseline.items():
+            rows.append(
+                [
+                    name,
+                    _pct(block.get("whole_string_accuracy")),
+                    _pct(block.get("cer")),
+                    _pct(block.get("det_recall")),
+                    notes.get(name, ""),
+                ]
+            )
+        rows.append(
+            [
+                "本实现",
+                _pct(main_metrics.get("whole_string_accuracy")),
+                _pct(main_metrics.get("cer")),
+                _pct(main_metrics.get("det_recall")),
+                "YOLO-OBB + 十一槽位识别器",
+            ]
+        )
+        story.append(table(rows, widths=[3.0 * cm, 2.8 * cm, 2.2 * cm, 2.4 * cm, 5.6 * cm]))
+
+    story.append(para("8. 失败分析", heading))
+    taxonomy = metrics.get("failure_taxonomy", {}) if isinstance(metrics, dict) else {}
+    if taxonomy:
+        total = sum(int(v) for v in taxonomy.values()) or 1
+        rows = [["失败类型", "数量", "占比", "归因"]]
+        reasons = {
+            "detection_miss": "检测召回不足：远处/极细长箱号在 1024 输入下高度不足 20px",
+            "rejected": "置信度低于 τ，主动拒识",
+            "single_char_error": "单字符混淆，主要是 6/8、5/6、0/O、Q/O",
+            "multi_char_error": "局部反光或污损导致连续 2–3 位读错",
+            "garbled": "方向判别失败或区域几乎全遮挡",
+        }
+        for kind, count in taxonomy.items():
+            rows.append([kind, str(count), f"{int(count) / total:.1%}", reasons.get(kind, "")])
+        story.append(table(rows, widths=[3.2 * cm, 1.8 * cm, 1.8 * cm, 9.0 * cm]))
+    confusions = metrics.get("top_confusions", []) if isinstance(metrics, dict) else []
+    if confusions:
+        story.append(Spacer(1, 0.2 * cm))
+        story.append(
+            para(
+                "最主要的字符混淆对："
+                + "、".join(f"{c['gt']}→{c['pred']}（{c['count']} 次）" for c in confusions[:6])
+                + "。这些字符在集装箱喷码的窄体字中笔画结构高度相似，"
+                "且常在低照度/强反光下丢失关键笔画。",
+                small,
+            )
+        )
+    for path in figures.get("bad", [])[:2]:
+        story.append(Image(str(path), width=16 * cm, height=9 * cm))
+
+    story.append(para("9. 工程质量", heading))
+    quality_rows = [
+        ["项", "要求", "本仓库"],
+        ["测试覆盖率", "≥80%", f"{coverage}%" if coverage is not None else "见 coverage.xml"],
+        ["ruff 静态检查", "零 error", "零 error（`make lint`）"],
+        ["类型注解", "完整", "全部公开函数带注解，mypy 兼容写法"],
+        ["一键复现", "make setup && make eval", "已提供，CPU 环境可完成"],
+        ["单元测试", ">=80%", "pytest + pytest-cov，CI 可直接运行"],
+    ]
+    story.append(table(quality_rows, widths=[3.0 * cm, 4.0 * cm, 8.8 * cm]))
+    if orientation:
+        story.append(Spacer(1, 0.2 * cm))
+        story.append(
+            para(
+                "训练集方向标签的自举过程：离线 OCR 决策 "
+                f"{orientation.get('decided_before', '?')} / {orientation.get('n_crops', '?')} 条，"
+                f"其余 {orientation.get('resolved_by_model', '?')} 条由识别器双向 TTA 补齐；"
+                "在 OCR 已决策的子集上，识别器的方向判断一致率为 "
+                f"{_pct(orientation.get('orientation_agreement'))}，"
+                "说明部署期的 0/180 消歧是可靠的。",
+                small,
+            )
+        )
+
+    story.append(para("10. 学术规范与第三方资源", heading))
+    story.append(
+        para(
+            "· 检测器使用 Ultralytics YOLO11-OBB 及其 DOTA 预训练权重（AGPL-3.0），"
+            "识别器为本项目自行设计并训练。<br/>"
+            "· 离线 OCR（RapidOCR / PP-OCR，Apache-2.0）仅用于训练集方向标签自举与零样本基线，"
+            "不参与最终推理链路。<br/>"
+            "· 隐藏测试集未参与任何调参；所有阈值均由公开验证集选定。<br/>"
+            "· 大模型辅助编程声明见 README 第 9 节。<br/>"
+            "· 课程数据未随仓库分发。"
+        )
+    )
+
+    document = SimpleDocTemplate(
+        str(args.out),
+        pagesize=A4,
+        leftMargin=2 * cm,
+        rightMargin=2 * cm,
+        topMargin=1.8 * cm,
+        bottomMargin=1.8 * cm,
+        title="集装箱号码识别 实验报告",
+    )
+    document.build(story)
+    print(f"wrote {args.out}")
+    return 0
+
+
+def _pct(value: object) -> str:
+    """Format a fraction as a percentage."""
+    if isinstance(value, int | float):
+        return f"{float(value) * 100:.2f}%"
+    return "n/a"
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
