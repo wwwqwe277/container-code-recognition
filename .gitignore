@@ -60,3 +60,5 @@ _glyphmix_preview.png
 reports/metrics_glyphmix.json
 models/recognizer_gm.pt
 _fix_boxscale.py
+_diag_error_buckets.py
+reports/metrics_detft.json

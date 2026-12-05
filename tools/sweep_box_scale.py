@@ -21,9 +21,15 @@ from ccr.metrics import evaluate_split
 from ccr.pipeline import load_pipeline
 
 samples = load_split("val", DATA)
-pipeline = load_pipeline(None, None)
+model_dir = sys.argv[1] if len(sys.argv) > 1 else None
+scales = (
+    tuple(float(v) for v in sys.argv[2].split(","))
+    if len(sys.argv) > 2
+    else (0.92, 0.96, 1.0, 1.04, 1.08, 1.12)
+)
+pipeline = load_pipeline(model_dir, None)
 best: tuple[float, float] | None = None
-for scale in (1.05, 1.06, 1.07, 1.08, 1.09, 1.10, 1.11):
+for scale in scales:
     pipeline.config = replace(INFERENCE, box_scale=scale)
     targets, predictions, _, _ = _collect(pipeline, samples, collect_failures=False)
     metrics = evaluate_split(targets, predictions, INFERENCE.match_iou)
