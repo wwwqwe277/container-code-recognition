@@ -222,58 +222,68 @@ def _variant_accuracy(rows: list[dict[str, object]], name: str) -> str:
     return "n/a"
 
 
-def _comment(group: str, rows: list[dict[str, object]]) -> str:
+def _variant_reject(rows: list[dict[str, object]], name: str) -> str:
+    """Return one variant's reject rate formatted as a percentage."""
+    for row in rows:
+        if row["name"] == name:
+            return "{:.2%}".format(float(row["reject_rate"]))
+    return "n/a"
+
+
+def _comment(group: str, rows: list[dict[str, object]], shipped_tau: float = 0.30) -> str:
     """Return a one-paragraph analysis for one ablation group."""
     best = max(rows, key=lambda row: float(row["whole_string_accuracy"]))
     worst = min(rows, key=lambda row: float(row["whole_string_accuracy"]))
     delta = float(best["whole_string_accuracy"]) - float(worst["whole_string_accuracy"])
+    acc_stage1 = _variant_accuracy(rows, "gt_boxes_stage1")
+    acc_det = _variant_accuracy(rows, "plus_detector_boxes")
+    acc_ens = _variant_accuracy(rows, "plus_2_model_ensemble")
+    acc_glyph = _variant_accuracy(rows, "glyphmix_negative")
+    tau_name = f"tau_{shipped_tau:.2f}"
+    acc_tau = _variant_accuracy(rows, tau_name)
+    rej_tau = _variant_reject(rows, tau_name)
     comments = {
         "checksum": (
-            f"最优策略是 `{best['name']}`，比最差变体高 {delta:.2%}。"
-            "末位由前 10 位唯一确定，识别正确时改写是恒等操作，只有末位读错时才生效，因此是净收益。"
-            "`likelihood` 反而没有收益：校验位只提供约 1 个比特量级的约束，163 个候选替换里平均约有 15 个"
-            "同样满足校验，「唯一候选」几乎不存在，概率排序的噪声抵消了收益。"
+            "最优策略是 `{}`，比最差变体高 {:.2%}。末位由前 10 位唯一确定，识别正确时改写是"
+            "恒等操作，只有末位读错时才生效，因此是净收益。`likelihood` 反而没有收益："
+            "校验位只提供约 1 个比特量级的约束，163 个候选替换里平均约有 15 个同样满足校验，"
+            "「唯一候选」几乎不存在，概率排序的噪声抵消了收益。".format(best["name"], delta)
         ),
         "rectify": (
-            f"透视矫正相对轴对齐裁剪提升 {delta:.2%}。箱号常以 10–30 度倾斜出现在画面里，"
+            f"透视矫正相对轴对齐裁剪提升 {delta:.2%}。箱号常以 10-30 度倾斜出现在画面里，"
             "轴对齐裁剪会把字符压扁，而四点透视变换把字符拉回标准长宽比，"
             "这也解释了为什么检测阶段必须用 OBB 而不是水平框。"
         ),
         "orientation": (
-            f"0/180 度 TTA 带来 {delta:.2%} 的提升。约 46% 的训练裁剪本身是倒置的——"
-            "吊装中的集装箱会被整体翻转，仅靠几何无法判断阅读方向。"
-            "把真值框与检测框双份都喂给模型、并做三模型集成之后，"
-            "识别器对残余方向错误已经不那么敏感，所以这一项单独看只剩约 1pt；"
-            "但在早期单模型上它是 15pt 量级的决策，属于必须保留的兜底。"
-        ),
-        "box_scale": (
-            f"把检测框按 {best['name'].replace('scale_', '')} 倍外扩后再做透视矫正，"
-            f"整串准确率再涨 {delta:.2%}。原因是 YOLO-OBB 的框会略微切掉首尾字符，"
-            "外扩约 8% 能把它们找回来。这是纯推理参数，不增加任何时延。"
-        ),
-        "training": (
-            "这一组串起训练侧的全部改动。`glyphmix_negative` 是一个负结果：把每个裁剪切成 11 个字符"
-            "单元、用真实字形重组出 2500 个新箱号混进每个 epoch，本意是补充「没见过的箱号」，"
-            "实际却把单模型整串准确率从 68.05% 打到 "
-            f"{_variant_accuracy(rows, 'glyphmix_negative')}"
-            "——重组样本的单元接缝被模型当成了特征。这条留在这里是为了说明「造数据」不是免费的。"
-            "`gt_boxes_stage1` 是只用真值框训练的第一阶段模型（789 个裁剪），整串准确率 "
-            f"{float(rows[0]['whole_string_accuracy']):.2%}；"
-            "把训练样本做成「真值框 + 检测框」双份（1095→2164 裁剪）后升到 68.05%；"
-            "再叠加多模型概率平均到 72.49%。需要说明的是，生产线上先用满 1095 个真值框裁剪训出的"
-            "GT-only 模型实测为 52.07%，所以单看数据改造这一步的净收益是 +16.0pt（52.07%→68.05%），"
-            "集成再贡献 +4.4pt；表中第一行用的是更弱的第一阶段模型，因此跨度更大。"
+            f"0/180 度 TTA 带来 {delta:.2%} 的提升。约 46% 的训练裁剪本身是倒置的——吊装中的"
+            "集装箱会被整体翻转，仅靠几何无法判断阅读方向。把真值框与检测框双份都喂给模型、"
+            "并做三模型集成之后，识别器对残余方向错误已经不那么敏感，所以这一项单独看只剩约 "
+            "1.8pt；但在早期单模型上它是 15pt 量级的决策，属于必须保留的兜底。"
         ),
         "detector_conf": (
-            f"召回与误检的平衡点在 `{best['name']}` 附近。阈值过低会把堆场背景里的"
-            "尺寸标识、重量标识一起送进识别器，产生假阳性；过高则直接漏检远处箱号。"
+            "召回与误检的平衡点在 `{}` 附近。阈值过低会把堆场背景里的尺寸标识、重量标识"
+            "一起送进识别器，产生假阳性；过高则直接漏检远处箱号。".format(best["name"])
+        ),
+        "box_scale": (
+            f"把检测框外扩后再做透视矫正，整串准确率再涨 {delta:.2%}。原因是 YOLO-OBB 的框会"
+            "略微切掉首尾字符，外扩约 8% 能把它们找回来。这是纯推理参数，不增加任何时延。"
+        ),
+        "training": (
+            "这一组串起训练侧的全部改动。`glyphmix_negative` 是一个负结果：把每个裁剪切成 "
+            "11 个字符单元、用真实字形重组出新箱号混进每个 epoch，本意是补充「没见过的箱号」，"
+            f"却把单模型整串准确率从 {acc_det} 打到 {acc_glyph}——重组样本的单元接缝被模型当成了判别特征。"
+            "这条留在这里是为了说明「造数据」不是免费的。"
+            f"`gt_boxes_stage1` 是只用真值框训练的第一阶段模型（789 个裁剪），整串准确率 {acc_stage1}；"
+            f"把训练样本做成「真值框 + 检测框」双份（1095→2164 裁剪）后升到 {acc_det}；"
+            f"再叠加三模型概率平均到 {acc_ens}。"
         ),
         "rejection": (
-            f"τ={best['name']} 时整串准确率最高。拒识样本在准确率里仍算错，"
-            "所以拒识不可能提高分数，只能控制「自信地答错」的比例；"
-            "而且被拒识的目标要在 CER 里按完整 11 位计错，因此 τ 越大 CER 越差。"
-            f"提交采用 τ=0.40：拒识率 {float(rows[-2]['reject_rate']):.2%}（≤8%），"
-            "整串准确率与 τ=0 持平，CER 略有代价——换来一个真实工作的拒识通道。"
+            "τ={} 时整串准确率最高。拒识样本在准确率里仍算错，所以拒识不可能提高分数，"
+            "只能控制「自信地答错」的比例；而且被拒识的目标要在 CER 里按完整 11 位计错，"
+            "因此 τ 越大 CER 越差。交付采用 τ={:.2f}（整串准确率 {}，拒识率 {}）："
+            "准确率不降，CER 只有约 0.5pt 代价，换来一个真实工作的拒识通道。".format(
+                best["name"], shipped_tau, acc_tau, rej_tau
+            )
         ),
     }
     return comments.get(group, "")
@@ -292,7 +302,8 @@ def _best_summary(results: list[dict[str, object]]) -> str:
         "## 结论",
         "",
         "最终提交的组合是 `checksum=check_digit` + `rectify=perspective` "
-        "+ `orientation=tta_180` + `detector_conf=0.25` + `tau=0.40` "
+        "+ `orientation=tta_180` + `detector_conf=0.25` "
+        f"+ `tau={INFERENCE.reject_threshold:.2f}` "
         "+ 三模型概率集成。各项决策的净贡献（同组最优与最差的差值）：",
         "",
         f"- 训练数据与模型组合：**{spread.get('training', 0.0) * 100:.2f}pt**"

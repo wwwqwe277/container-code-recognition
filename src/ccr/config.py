@@ -102,7 +102,7 @@ class InferenceConfig:
 
     iou_threshold: float = 0.5
     match_iou: float = 0.5
-    reject_threshold: float = 0.40
+    reject_threshold: float = 0.30
     checksum_repair: str = "check_digit"
     max_reject_rate: float = 0.08
     dedup_iou: float = 0.6

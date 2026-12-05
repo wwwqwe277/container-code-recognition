@@ -1,7 +1,7 @@
 {
   "project": "container-code-recognition",
   "split": "val",
-  "generated_at": "2026-12-05T09:37:11",
+  "generated_at": "2026-12-05T09:41:59",
   "environment": {
     "python": "3.12.14",
     "platform": "Windows-11-10.0.26300-SP0",
@@ -12,30 +12,30 @@
     "n_gt_targets": 338,
     "n_predictions": 383,
     "n_matched": 326,
-    "n_rejected": 26,
+    "n_rejected": 12,
     "n_correct": 272,
     "n_text_only_correct": 272,
     "whole_string_accuracy": 0.804734,
-    "cer": 0.083378,
+    "cer": 0.081495,
     "det_recall": 0.964497,
-    "reject_rate": 0.067885,
+    "reject_rate": 0.031332,
     "mean_iou_matched": 0.8568,
     "n_false_positives": 57,
     "grade": "fail"
   },
   "grade": "fail",
   "latency": {
-    "mean_ms": 67.23,
-    "median_ms": 52.86,
-    "p95_ms": 103.2,
-    "max_ms": 1950.23,
+    "mean_ms": 67.44,
+    "median_ms": 52.65,
+    "p95_ms": 102.9,
+    "max_ms": 2004.22,
     "n_images": 300.0
   },
   "failure_taxonomy": {
     "multi_char_error": 40,
     "detection_miss": 12,
-    "garbled": 10,
-    "rejected": 3,
+    "garbled": 11,
+    "rejected": 2,
     "single_char_error": 1
   },
   "top_confusions": [

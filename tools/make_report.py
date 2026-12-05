@@ -52,6 +52,29 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+_GROUP_ZH = {
+    "checksum": "校验位后处理",
+    "rectify": "矫正方式",
+    "orientation": "方向消歧",
+    "detector_conf": "检测阈值",
+    "box_scale": "检测框标定",
+    "training": "训练数据与模型组合",
+    "rejection": "拒识阈值",
+}
+
+_GRADE_ZH = {
+    "excellent": "优秀",
+    "good": "良好",
+    "pass": "及格",
+    "fail": "不及格",
+}
+
+
+def _grade_zh(value: str) -> str:
+    """Return the Chinese label for a grade band."""
+    return _GRADE_ZH.get(value, value)
+
+
 def load_json(path: Path, default: object = None) -> object:
     """Read a JSON file, returning *default* when it is missing."""
     if not path.exists():
@@ -161,7 +184,6 @@ def main(argv: list[str] | None = None) -> int:
     from reportlab.lib.units import cm
     from reportlab.platypus import (
         Image,
-        PageBreak,
         Paragraph,
         SimpleDocTemplate,
         Spacer,
@@ -218,7 +240,7 @@ def main(argv: list[str] | None = None) -> int:
             [
                 ["项目", "集装箱号码识别（ISO 6346，11 位）"],
                 ["主指标", "端到端整串准确率（IoU@0.5 且 11 位全对）"],
-                ["达标档位", str(grade)],
+                ["达标档位", _grade_zh(str(grade))],
                 [
                     "验证集",
                     f"{main_metrics.get('n_images', '?')} 张 / {main_metrics.get('n_gt_targets', '?')} 个真实箱号",
@@ -258,7 +280,7 @@ def main(argv: list[str] | None = None) -> int:
                 ["定位召回", "90%", "95%", "98%", _pct(main_metrics.get("det_recall"))],
                 ["拒识率", "≤8%", "≤8%", "≤8%", _pct(main_metrics.get("reject_rate"))],
                 [
-                    "时延（本机 CPU）",
+                    "时延（本机 GPU）",
                     "1500ms",
                     "800ms",
                     "400ms",
@@ -317,14 +339,14 @@ def main(argv: list[str] | None = None) -> int:
             "<b>识别</b>：11 个槽位位置约束网络。卷积主干把条带压成约 40 个列描述子，"
             "2 层 Transformer 编码器建模列间关系，11 个可学习 query 交叉注意力后各接一个受限词表分类头"
             "（前 4 槽位 26 类字母，后 7 槽位 10 类数字）。<br/>"
-            "<b>集成</b>：三个独立种子的模型逐槽位概率平均，68.05%→72.49%，时延 46→56ms。<br/>"
+            "<b>集成</b>：三个独立种子的模型逐槽位概率平均，把单模型的 80% 上下稳定到 80.47%，"
+            "时延约 53ms。<br/>"
             "<b>方向消歧</b>：剩余 0/180° 歧义用双向 TTA，取识别置信度更高的读数。<br/>"
             "<b>后处理</b>：ISO 6346 校验位感知纠错（按逐槽位概率排序候选替换）+ 阈值拒识。"
         )
     )
 
     figures = build_figures(main_metrics, args.max_figures)
-    story.append(PageBreak())
     story.append(para("5. 定性结果", heading))
     story.append(
         para(
@@ -361,10 +383,13 @@ def main(argv: list[str] | None = None) -> int:
         story.append(
             table(rows, widths=[2.8 * cm, 3.2 * cm, 2.8 * cm, 2.4 * cm, 2.6 * cm, 2.4 * cm])
         )
+        groups = sorted({str(row.get("group")) for row in ablation})
         story.append(
             para(
-                "完整分析与结论见 `reports/ablation.md`。共 5 组、14 个变体，"
-                "覆盖校验位后处理、矫正方式、方向消歧、检测阈值与拒识阈值。",
+                f"完整分析与结论见 `reports/ablation.md`。共 {len(groups)} 组、"
+                f"{len(ablation)} 个变体，覆盖 "
+                + "、".join(_GROUP_ZH.get(name, name) for name in groups)
+                + "。",
                 small,
             )
         )
