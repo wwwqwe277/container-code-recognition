@@ -62,3 +62,6 @@ models/recognizer_gm.pt
 _fix_boxscale.py
 _diag_error_buckets.py
 reports/metrics_detft.json
+reports/metrics_rec_single.json
+reports/metrics_rec_2det.json
+reports/metrics_mix3.json

@@ -178,6 +178,11 @@ def render(results: list[dict[str, object]]) -> str:
         "所有变体复用同一份训练权重，只改变一个设计决策，全部在**公开验证集**上评估。",
         "指标定义严格对齐任务书 2.4 节：整串准确率 / CER / 定位召回 / 拒识率。",
         "",
+        "> 口径说明：除「检测框几何标定」一表外，其余各表都是在 `box_scale=1.0` 下测得的，"
+        "便于逐项对比；交付配置取了 `box_scale=1.08`，即在上面任意一行之上再加约 1.2pt。"
+        "因此交付的 `reports/metrics.json`（整串准确率 73.67%）对应的是"
+        "「校验位纠错 + 透视矫正 + 0/180 TTA + 三模型集成 + box_scale=1.08」这一组合。",
+        "",
     ]
     for group, title in groups.items():
         rows = [row for row in results if row["group"] == group]

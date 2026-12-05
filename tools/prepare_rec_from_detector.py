@@ -52,6 +52,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--out-manifest", default="manifest_train_aug.jsonl")
     parser.add_argument("--min-iou", type=float, default=0.5)
     parser.add_argument(
+        "--detectors",
+        default=None,
+        help="comma separated checkpoints; each contributes its own crops",
+    )
+    parser.add_argument(
         "--jitter",
         type=int,
         default=0,
@@ -70,11 +75,22 @@ def main(argv: list[str] | None = None) -> int:
 
     derived = Path(args.derived)
     source_rows = read_manifest(derived / args.source_manifest)
-    rotations = {(row["image_id"], row["crop"].rsplit("_", 1)[0]): int(row["rotation"]) for row in source_rows}
+    rotations = {
+        (row["image_id"], row["crop"].rsplit("_", 1)[0]): int(row["rotation"])
+        for row in source_rows
+    }
     rotation_by_name = {row["crop"]: int(row["rotation"]) for row in source_rows}
 
     samples = load_split(args.split, DATA)
-    detector = YoloObbDetector(MODEL_DIR / "detector.pt", device=resolve_device(args.device))
+    runtime = resolve_device(args.device)
+    names = [n.strip() for n in args.detectors.split(",")] if args.detectors else []
+    detector_paths = [Path(n) if Path(n).exists() else MODEL_DIR / n for n in names] or [
+        MODEL_DIR / "detector.pt"
+    ]
+    detectors = [
+        (f"det{i}", YoloObbDetector(path, device=runtime)) for i, path in enumerate(detector_paths)
+    ]
+    print(f"using {len(detectors)} detector(s): {[p.name for p in detector_paths]}")
     crop_dir = derived / "crops" / args.split
     crop_dir.mkdir(parents=True, exist_ok=True)
 
@@ -83,22 +99,33 @@ def main(argv: list[str] | None = None) -> int:
     for sample in samples:
         image = load_rgb(sample.path)
         stem = Path(sample.image_id).stem
-        boxes = deduplicate(
-            [Prediction(quad=q, text="", score=c) for q, c in detector.detect(image)],
-            INFERENCE.dedup_iou,
-        )
-        records = match_targets(sample.targets, boxes, args.min_iou)
-        matched = {record.gt_index: boxes[record.pred_index].quad for record in records}
+        per_detector: list[dict[int, np.ndarray]] = []
+        for _, detector in detectors:
+            boxes = deduplicate(
+                [Prediction(quad=q, text="", score=c) for q, c in detector.detect(image)],
+                INFERENCE.dedup_iou,
+            )
+            records = match_targets(sample.targets, boxes, args.min_iou)
+            per_detector.append(
+                {record.gt_index: boxes[record.pred_index].quad for record in records}
+            )
+        matched: dict[str, np.ndarray] = {}
+        for tag, mapping in zip((name for name, _ in detectors), per_detector, strict=True):
+            for gt_index, quad in mapping.items():
+                matched[f"{tag}_{gt_index}"] = quad
         for index, target in enumerate(sample.targets):
             gt_name = f"{stem}_{index:02d}.png"
             rotation = rotation_by_name.get(f"crops/{args.split}/{gt_name}", 0)
             variants = [("gt", target.quad)]
-            if index in matched:
+            for tag, _ in detectors:
+                key = f"{tag}_{index}"
+                if key not in matched:
+                    continue
                 n_det_box += 1
-                variants.append(("det", matched[index]))
+                variants.append((tag, matched[key]))
                 for k in range(args.jitter):
                     variants.append(
-                        (f"j{k}", _jitter(matched[index], sample.image_id, index, k))
+                        (f"{tag}j{k}", _jitter(matched[key], sample.image_id, index, k))
                     )
             for tag, quad in variants:
                 crop = rectify(image, quad, RECOGNIZER.width, RECOGNIZER.height)
