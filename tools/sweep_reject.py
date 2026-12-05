@@ -20,8 +20,11 @@ pipeline = load_pipeline(None, None)
 best = None
 for tau in (0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6):
     pipeline.config = replace(INFERENCE, reject_threshold=tau)
-    targets, predictions, _, _ = _collect(pipeline, samples, collect_failures=False)
-    metrics = evaluate_split(targets, predictions, INFERENCE.match_iou)
+    collected = _collect(pipeline, samples, collect_failures=False)
+    targets, predictions = collected.targets, collected.predictions
+    metrics = evaluate_split(
+        targets, predictions, INFERENCE.match_iou, image_pairs=collected.image_pairs
+    )
     accuracy = float(metrics["whole_string_accuracy"])
     reject = float(metrics["reject_rate"])
     print(

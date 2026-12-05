@@ -138,6 +138,48 @@ def test_grade_bands(accuracy: float, expected: str) -> None:
     assert metrics.grade(accuracy) == expected
 
 
+def test_per_image_matching_ignores_other_frames() -> None:
+    """A prediction from another frame must never satisfy a target.
+
+    All frames share the same pixel space, so a global match pairs boxes across
+    frames whenever they overlap - which is common, because container numbers sit
+    at similar screen positions.  Here frame A has a target but no prediction, and
+    frame B contains a prediction carrying frame A's string at the very same
+    coordinates.  A global match therefore scores frame A as correct; per-image
+    matching correctly scores both frames as wrong.
+    """
+    frame_a = _target("CSQU3054383")
+    frame_b = _target("GLDU9758184")
+    foreign = Prediction(quad=_target("CSQU3054383").quad, text="CSQU3054383", score=0.9)
+    image_pairs = [([frame_a], []), ([frame_b], [foreign])]
+
+    per_image = metrics.evaluate_split(
+        [frame_a, frame_b], [foreign], image_pairs=image_pairs
+    )
+    assert per_image["n_matched"] == 1
+    assert per_image["whole_string_accuracy"] == pytest.approx(0.0)
+
+    # The global path is what the harness used to do; documented here so nobody
+    # reintroduces it by dropping ``image_pairs``.
+    global_view = metrics.evaluate_split([frame_a, frame_b], [foreign])
+    assert global_view["whole_string_accuracy"] == pytest.approx(0.5)
+
+
+def test_per_image_matching_accepts_in_frame_pairs() -> None:
+    """A correct in-frame pair still counts, and extra boxes are false positives."""
+    target = _target("CSQU3054383")
+    prediction = _prediction("CSQU3054383")
+    other = _prediction("GLDU9758184", 300.0)
+    result = metrics.evaluate_split(
+        [target],
+        [prediction, other],
+        image_pairs=[([target], [prediction, other])],
+    )
+    assert result["n_matched"] == 1
+    assert result["whole_string_accuracy"] == pytest.approx(1.0)
+    assert result["n_false_positives"] == 1
+
+
 def test_confusion_report_ranks_by_frequency() -> None:
     """Character substitutions are counted against the ground truth."""
     from ccr.types import MatchRecord

@@ -66,3 +66,7 @@ reports/metrics_rec_single.json
 reports/metrics_rec_2det.json
 reports/metrics_mix3.json
 models/recognizer_2det.pt
+_fix_eval_matching.py
+_fix_eval2.py
+_report_page*.png
+_pdf_qa.py

@@ -31,8 +31,11 @@ pipeline = load_pipeline(model_dir, None)
 best: tuple[float, float] | None = None
 for scale in scales:
     pipeline.config = replace(INFERENCE, box_scale=scale)
-    targets, predictions, _, _ = _collect(pipeline, samples, collect_failures=False)
-    metrics = evaluate_split(targets, predictions, INFERENCE.match_iou)
+    collected = _collect(pipeline, samples, collect_failures=False)
+    targets, predictions = collected.targets, collected.predictions
+    metrics = evaluate_split(
+        targets, predictions, INFERENCE.match_iou, image_pairs=collected.image_pairs
+    )
     accuracy = float(metrics["whole_string_accuracy"])
     print(f"box_scale={scale:.2f} acc={accuracy:.4f} cer={float(metrics['cer']):.4f}")
     if best is None or accuracy > best[0]:

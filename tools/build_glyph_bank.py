@@ -38,7 +38,9 @@ CELLS_PER_SLOT = 60
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """Parse command line arguments."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--manifest", default=str(PROJECT_ROOT / "data/derived/rec/manifest_train.jsonl"))
+    parser.add_argument(
+        "--manifest", default=str(PROJECT_ROOT / "data/derived/rec/manifest_train.jsonl")
+    )
     parser.add_argument("--derived", default=str(PROJECT_ROOT / "data/derived/rec"))
     parser.add_argument("--out", default=str(PROJECT_ROOT / "data/derived/rec/glyph_bank.npz"))
     parser.add_argument("--min-contrast", type=float, default=3.0)
@@ -70,7 +72,10 @@ def main(argv: list[str] | None = None) -> int:
                 continue
             banks[slot][label_index].append(cell)
             kept += 1
-    payload: dict[str, np.ndarray] = {"height": np.array([height]), "cell_width": np.array([cell_width])}
+    payload: dict[str, np.ndarray] = {
+        "height": np.array([height]),
+        "cell_width": np.array([cell_width]),
+    }
     for slot in range(N_SLOTS):
         for label_index, cells in enumerate(banks[slot]):
             if not cells:

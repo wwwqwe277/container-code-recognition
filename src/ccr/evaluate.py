@@ -13,6 +13,7 @@ import platform
 import statistics
 import sys
 import time
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from .config import DATA, INFERENCE, REPORTS_DIR, DataConfig
@@ -21,22 +22,39 @@ from .metrics import confusion_report, evaluate_split, match_targets
 from .types import ImageSample, Prediction, Target
 
 
+@dataclass(slots=True)
+class CollectionResult:
+    """Everything one pass over a split produces."""
+
+    targets: list[Target] = field(default_factory=list)
+    predictions: list[Prediction] = field(default_factory=list)
+    failures: list[dict[str, object]] = field(default_factory=list)
+    latencies: list[float] = field(default_factory=list)
+    image_pairs: list[tuple[list[Target], list[Prediction]]] = field(default_factory=list)
+
+    def matches(self, iou_threshold: float) -> list[object]:
+        """Return the matches, computed per image."""
+        return [
+            record
+            for image_targets, image_predictions in self.image_pairs
+            for record in match_targets(image_targets, image_predictions, iou_threshold)
+        ]
+
+
 def _collect(
     pipeline: object,
     samples: list[ImageSample],
     collect_failures: bool = True,
-) -> tuple[list[Target], list[Prediction], list[dict[str, object]], list[float]]:
+) -> CollectionResult:
     """Run *pipeline* over *samples* and collect targets, predictions and timings."""
-    targets: list[Target] = []
-    predictions: list[Prediction] = []
-    failures: list[dict[str, object]] = []
-    latencies: list[float] = []
+    result = CollectionResult()
     for sample in samples:
         start = time.perf_counter()
         outputs = pipeline.predict_image(sample.path)  # type: ignore[attr-defined]
-        latencies.append((time.perf_counter() - start) * 1000.0)
-        targets.extend(sample.targets)
-        predictions.extend(outputs)
+        result.latencies.append((time.perf_counter() - start) * 1000.0)
+        result.targets.extend(sample.targets)
+        result.predictions.extend(outputs)
+        result.image_pairs.append((list(sample.targets), list(outputs)))
         if collect_failures and sample.targets:
             records = match_targets(sample.targets, outputs, INFERENCE.match_iou)
             matched_gt = {record.gt_index for record in records}
@@ -44,7 +62,7 @@ def _collect(
                 record = next((r for r in records if r.gt_index == index), None)
                 if record is not None and record.correct:
                     continue
-                failures.append(
+                result.failures.append(
                     {
                         "image_id": sample.image_id,
                         "gt": target.text,
@@ -54,7 +72,7 @@ def _collect(
                         "kind": _classify_failure(record, index in matched_gt),
                     }
                 )
-    return targets, predictions, failures, latencies
+    return result
 
 
 def _classify_failure(record: object, matched: bool) -> str:
@@ -115,10 +133,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.max_images:
         samples = samples[: args.max_images]
     pipeline = load_pipeline(args.model_dir, args.device)
-    targets, predictions, failures, latencies = _collect(pipeline, samples)
-    metrics = evaluate_split(targets, predictions, INFERENCE.match_iou)
+    collected = _collect(pipeline, samples)
+    metrics = evaluate_split(
+        collected.targets,
+        collected.predictions,
+        INFERENCE.match_iou,
+        image_pairs=collected.image_pairs,
+    )
     metrics["n_images"] = len(samples)
-    matches = match_targets(targets, predictions, INFERENCE.match_iou)
+    matches = collected.matches(INFERENCE.match_iou)
 
     payload: dict[str, object] = {
         "project": "container-code-recognition",
@@ -131,8 +154,8 @@ def main(argv: list[str] | None = None) -> int:
         },
         "metrics": metrics,
         "grade": metrics["grade"],
-        "latency": _latency_block(latencies),
-        "failure_taxonomy": _failure_summary(failures),
+        "latency": _latency_block(collected.latencies),
+        "failure_taxonomy": _failure_summary(collected.failures),
         "top_confusions": confusion_report(matches, limit=12),
         "thresholds": {
             "whole_string_accuracy": {"pass": 0.85, "good": 0.90, "excellent": 0.94},
@@ -146,7 +169,7 @@ def main(argv: list[str] | None = None) -> int:
     out_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
     failure_path = out_path.parent / "failures.json"
     failure_path.write_text(
-        json.dumps(failures[:500], indent=2, ensure_ascii=False), encoding="utf-8"
+        json.dumps(collected.failures[:500], indent=2, ensure_ascii=False), encoding="utf-8"
     )
     print(json.dumps({"metrics": metrics, "latency": payload["latency"]}, indent=2))
     return 0

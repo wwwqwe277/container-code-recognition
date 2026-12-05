@@ -72,12 +72,17 @@ def test_collect_and_evaluate(tmp_path: Path) -> None:
     stub = _StubPipeline(
         {samples[0].path: [Prediction(quad=_quad(), text="CSQU3054383", score=0.9)]}
     )
-    targets, predictions, failures, latencies = evaluate._collect(stub, samples)
-    assert len(targets) == 1
-    assert len(predictions) == 1
-    assert failures == []
-    assert len(latencies) == 1
-    result = evaluate.evaluate_split(targets, predictions, 0.5)
+    collected = evaluate._collect(stub, samples)
+    assert len(collected.targets) == 1
+    assert len(collected.predictions) == 1
+    assert collected.failures == []
+    assert len(collected.latencies) == 1
+    result = evaluate.evaluate_split(
+        collected.targets,
+        collected.predictions,
+        0.5,
+        image_pairs=collected.image_pairs,
+    )
     assert result["whole_string_accuracy"] == 1.0
 
 
@@ -90,10 +95,10 @@ def test_collect_records_failures(tmp_path: Path) -> None:
     stub = _StubPipeline(
         {samples[0].path: [Prediction(quad=_quad(), text="CSQU3054384", score=0.9)]}
     )
-    _, _, failures, _ = evaluate._collect(stub, samples)
-    assert len(failures) == 1
-    assert failures[0]["kind"] == "single_char_error"
-    assert failures[0]["gt"] == "CSQU3054383"
+    collected = evaluate._collect(stub, samples)
+    assert len(collected.failures) == 1
+    assert collected.failures[0]["kind"] == "single_char_error"
+    assert collected.failures[0]["gt"] == "CSQU3054383"
 
 
 def test_collect_without_failure_analysis(tmp_path: Path) -> None:
@@ -103,8 +108,8 @@ def test_collect_without_failure_analysis(tmp_path: Path) -> None:
     _write_split(tmp_path, "val", [_record("v1.jpg", "CSQU3054383")])
     samples = load_split("val", DataConfig(root=tmp_path))
     stub = _StubPipeline({samples[0].path: []})
-    _, _, failures, _ = evaluate._collect(stub, samples, collect_failures=False)
-    assert failures == []
+    collected = evaluate._collect(stub, samples, collect_failures=False)
+    assert collected.failures == []
 
 
 def test_load_split_raises_for_an_unknown_split(tmp_path: Path) -> None:

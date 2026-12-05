@@ -128,8 +128,11 @@ def main(argv: list[str] | None = None) -> int:
             base.detector.conf = DETECTOR.conf_threshold  # type: ignore[attr-defined]
         base.config = config
         started = time.perf_counter()
-        targets, predictions, _, _ = _collect(base, samples, collect_failures=False)
-        metrics = evaluate_split(targets, predictions, INFERENCE.match_iou)
+        collected = _collect(base, samples, collect_failures=False)
+        targets, predictions = collected.targets, collected.predictions
+        metrics = evaluate_split(
+            targets, predictions, INFERENCE.match_iou, image_pairs=collected.image_pairs
+        )
         elapsed = time.perf_counter() - started
         row = {
             "group": variant["group"],

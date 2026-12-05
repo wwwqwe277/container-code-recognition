@@ -91,31 +91,62 @@ def evaluate_split(
     gt_targets: Sequence[Target],
     predictions: Sequence[Prediction],
     iou_threshold: float = 0.5,
-    per_image: Sequence[tuple[int, int]] | None = None,
+    image_pairs: Sequence[tuple[Sequence[Target], Sequence[Prediction]]] | None = None,
 ) -> dict[str, object]:
     """Compute the full metric block for one split.
 
-    ``per_image`` optionally maps each image to ``(n_targets, n_predictions)`` so
-    that per-image false-positive statistics can be reported alongside.
+    ``image_pairs`` is the per-image view of the same data.  Supplying it is
+    **strongly recommended**: matching has to happen inside one image.  All frames
+    share the same 1920x1080 pixel space and container numbers sit at similar
+    screen positions, so a global match would happily pair a prediction from one
+    frame with an unrelated target in another frame and silently corrupt both the
+    accuracy and the detection recall.  When it is omitted the targets and
+    predictions are matched globally, which is only correct for single-image unit
+    tests.
     """
-    matches = match_targets(gt_targets, predictions, iou_threshold)
-    n_gt = len(gt_targets)
-    n_pred = len(predictions)
-    n_matched = len(matches)
-    n_correct = sum(1 for m in matches if m.correct)
-    n_rejected = sum(1 for p in predictions if p.rejected)
+    if image_pairs is None:
+        image_pairs = [(gt_targets, predictions)]
+        global_view = True
+    else:
+        global_view = False
 
+    per_image_matches = [
+        match_targets(image_targets, image_predictions, iou_threshold)
+        for image_targets, image_predictions in image_pairs
+    ]
+    matches = [record for records in per_image_matches for record in records]
+    if global_view:
+        matches.sort(key=lambda record: record.gt_index)
+
+    n_gt = sum(len(image_targets) for image_targets, _ in image_pairs)
+    n_pred = sum(len(image_predictions) for _, image_predictions in image_pairs)
+    n_matched = len(matches)
+    n_correct = sum(1 for record in matches if record.correct)
+    n_rejected = sum(
+        1
+        for _, image_predictions in image_pairs
+        for prediction in image_predictions
+        if prediction.rejected
+    )
+
+    # Character error rate and false positives are accumulated inside each image:
+    # the match records carry *per image* indices, so any global bookkeeping with
+    # those indices would be wrong.
     char_errors = 0
     char_total = 0
-    matched_pred_idx = {m.pred_index for m in matches}
-    for record in matches:
-        char_errors += edit_distance(record.gt_text, "" if record.rejected else record.pred_text)
-        char_total += len(record.gt_text)
-    for index, target in enumerate(gt_targets):
-        if any(m.gt_index == index for m in matches):
-            continue
-        char_errors += len(target.text)
-        char_total += len(target.text)
+    false_positives = 0
+    for (image_targets, image_predictions), records in zip(
+        image_pairs, per_image_matches, strict=True
+    ):
+        by_target = {record.gt_index: record for record in records}
+        for index, target in enumerate(image_targets):
+            char_total += len(target.text)
+            record = by_target.get(index)
+            if record is None or record.rejected:
+                char_errors += len(target.text)
+            else:
+                char_errors += edit_distance(target.text, record.pred_text)
+        false_positives += len(image_predictions) - len(records)
 
     whole_string_accuracy = n_correct / n_gt if n_gt else 0.0
     cer = char_errors / char_total if char_total else 0.0
@@ -126,7 +157,7 @@ def evaluate_split(
         1 for record in matches if record.pred_text == record.gt_text and not record.rejected
     )
     metrics: dict[str, object] = {
-        "n_images": len(per_image) if per_image is not None else None,
+        "n_images": None if global_view else len(image_pairs),
         "n_gt_targets": n_gt,
         "n_predictions": n_pred,
         "n_matched": n_matched,
@@ -137,8 +168,10 @@ def evaluate_split(
         "cer": round(cer, 6),
         "det_recall": round(det_recall, 6),
         "reject_rate": round(reject_rate, 6),
-        "mean_iou_matched": round(sum(m.iou for m in matches) / n_matched, 4) if n_matched else 0.0,
-        "precision_free_fp": n_pred - len(matched_pred_idx),
+        "mean_iou_matched": round(sum(record.iou for record in matches) / n_matched, 4)
+        if n_matched
+        else 0.0,
+        "n_false_positives": false_positives,
     }
     metrics["grade"] = grade(whole_string_accuracy)
     return metrics
