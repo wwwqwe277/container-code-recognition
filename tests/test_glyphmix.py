@@ -12,7 +12,9 @@ from ccr.iso6346 import is_valid
 from ccr.rec.glyphmix import GlyphBank, GlyphMixDataset, GlyphMixer
 
 
-def _write_bank(path: Path, slots_with_chars: dict[int, str], height: int = 48, cell: int = 29) -> Path:
+def _write_bank(
+    path: Path, slots_with_chars: dict[int, str], height: int = 48, cell: int = 29
+) -> Path:
     """Write a tiny glyph bank covering the requested slot/character pairs."""
     payload: dict[str, np.ndarray] = {
         "height": np.array([height]),

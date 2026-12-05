@@ -153,9 +153,7 @@ def test_per_image_matching_ignores_other_frames() -> None:
     foreign = Prediction(quad=_target("CSQU3054383").quad, text="CSQU3054383", score=0.9)
     image_pairs = [([frame_a], []), ([frame_b], [foreign])]
 
-    per_image = metrics.evaluate_split(
-        [frame_a, frame_b], [foreign], image_pairs=image_pairs
-    )
+    per_image = metrics.evaluate_split([frame_a, frame_b], [foreign], image_pairs=image_pairs)
     assert per_image["n_matched"] == 1
     assert per_image["whole_string_accuracy"] == pytest.approx(0.0)
 
