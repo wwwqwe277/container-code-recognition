@@ -25,6 +25,14 @@ import numpy as np
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
+# NOTE on the comparison protocol: every point runs for the same number of
+# optimiser steps (``--steps``), which keeps the compute identical across points.
+# The side effect is that the largest point is undertrained at that budget - with
+# 900 images only ~59 epochs fit into 3000 steps, which is not enough for this
+# model to leave the constant-output regime, so that point is deliberately not
+# reported.  The curve is therefore informative up to the point where the step
+# budget stops being sufficient, and ``--epochs`` can be used to override it.
+
 BASE = PROJECT_ROOT / "data/derived/rec"
 
 
