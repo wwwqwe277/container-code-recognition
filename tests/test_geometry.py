@@ -141,6 +141,21 @@ def test_reading_order_sorts_rows_then_columns() -> None:
     assert geometry.reading_order(boxes, rows=2) == [1, 2, 0]
 
 
+def test_reading_order_groups_by_vertical_overlap() -> None:
+    """Two side-by-side regions form one row; a lower one becomes the next row."""
+    left = np.array([[10.0, 10.0], [110.0, 10.0], [110.0, 30.0], [10.0, 30.0]])
+    right = np.array([[200.0, 12.0], [300.0, 12.0], [300.0, 34.0], [200.0, 34.0]])
+    lower = np.array([[10.0, 200.0], [110.0, 200.0], [110.0, 220.0], [10.0, 220.0]])
+    assert geometry.reading_order([lower, right, left]) == [2, 1, 0]
+
+
+def test_reading_order_single_row_when_requested() -> None:
+    """``rows=1`` collapses everything into one left-to-right sweep."""
+    upper = np.array([[10.0, 10.0], [110.0, 10.0], [110.0, 30.0], [10.0, 30.0]])
+    lower = np.array([[10.0, 200.0], [110.0, 200.0], [110.0, 220.0], [10.0, 220.0]])
+    assert geometry.reading_order([lower, upper], rows=1) == [1, 0]
+
+
 def test_reading_order_of_empty_input() -> None:
     """No boxes means no order."""
     assert geometry.reading_order([]) == []

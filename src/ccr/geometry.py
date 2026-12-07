@@ -243,14 +243,43 @@ def rotate_quad(quad: object, k: int, height: int, width: int) -> FloatArray:
     return np.stack([q[:, 1], width - 1 - q[:, 0]], axis=1)
 
 
-def reading_order(boxes: list[object], rows: int = 2) -> list[int]:
-    """Return indices of *boxes* sorted top-to-bottom, then left-to-right."""
+def reading_order(boxes: list[object], rows: int | None = None) -> list[int]:
+    """Return indices of *boxes* ordered top-to-bottom, then left-to-right.
+
+    Rows are formed by vertical overlap rather than by slicing the image into a
+    fixed number of bands: two regions belong to the same row when their vertical
+    extents overlap by at least half of the shorter one.  That adapts to frames
+    with two containers side by side, with one above the other, or with three
+    scattered regions, which a fixed band count cannot do.  ``rows`` is accepted
+    for backwards compatibility and now only forces a single row when set to 1.
+    """
     if not boxes:
         return []
-    centres = np.array([np.asarray(b, dtype=np.float64).reshape(4, 2).mean(axis=0) for b in boxes])
-    if rows <= 1 or len(boxes) == 1:
-        return [int(i) for i in np.lexsort((centres[:, 0], centres[:, 1]))]
-    ys = centres[:, 1]
-    splits = np.linspace(float(ys.min()), float(ys.max()) + 1e-6, rows + 1)
-    band = np.digitize(ys, splits[1:-1])
-    return [int(i) for i in np.lexsort((centres[:, 0], band))]
+    quads = [np.asarray(box, dtype=np.float64).reshape(4, 2) for box in boxes]
+    tops = np.array([quad[:, 1].min() for quad in quads])
+    bottoms = np.array([quad[:, 1].max() for quad in quads])
+    lefts = np.array([quad[:, 0].min() for quad in quads])
+    if rows == 1 or len(boxes) == 1:
+        return [int(i) for i in np.lexsort((lefts, tops))]
+
+    order = list(np.argsort(tops))
+    groups: list[list[int]] = []
+    current: list[int] = [int(order[0])]
+    current_bottom = bottoms[current[0]]
+    for index in order[1:]:
+        index = int(index)
+        overlap = min(current_bottom, bottoms[index]) - tops[index]
+        shorter = min(current_bottom - tops[current[0]], bottoms[index] - tops[index])
+        if shorter > 0 and overlap >= 0.5 * shorter:
+            current.append(index)
+            current_bottom = max(current_bottom, bottoms[index])
+        else:
+            groups.append(current)
+            current = [index]
+            current_bottom = bottoms[index]
+    groups.append(current)
+
+    ordered: list[int] = []
+    for group in groups:
+        ordered.extend(sorted(group, key=lambda i: lefts[i]))
+    return ordered

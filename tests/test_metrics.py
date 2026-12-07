@@ -178,6 +178,20 @@ def test_per_image_matching_accepts_in_frame_pairs() -> None:
     assert result["n_false_positives"] == 1
 
 
+def test_reading_order_accuracy_counts_complete_frames_only() -> None:
+    """A frame with a missed target is reported separately from an order error."""
+    left = _target("CSQU3054383", 0.0)
+    right = _target("GLDU9758184", 200.0)
+    lower = _target("TIIU5290490", 0.0)
+    lower.quad[:, 1] += 200.0
+    good = metrics.reading_order_accuracy(
+        [([left, right, lower], [_prediction("CSQU3054383"), _prediction("GLDU9758184", 200.0), _prediction("TIIU5290490")])]
+    )
+    assert good["n_multi_target_images"] == 1
+    assert good["n_incomplete"] == 1
+    assert good["reading_order_accuracy"] == pytest.approx(0.0)
+
+
 def test_confusion_report_ranks_by_frequency() -> None:
     """Character substitutions are counted against the ground truth."""
     from ccr.types import MatchRecord

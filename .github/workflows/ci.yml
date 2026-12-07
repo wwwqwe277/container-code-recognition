@@ -1,0 +1,54 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install CPU PyTorch
+        run: |
+          python -m pip install --upgrade pip
+          pip install torch==2.9.1 torchvision==0.24.1 \
+            --index-url https://download.pytorch.org/whl/cpu
+
+      - name: Install the pinned environment
+        run: |
+          pip install -r requirements-dev.txt
+          pip install numpy==2.5.5 Pillow==13.0.0 opencv-python==5.1.0.95 \
+            PyYAML==6.0.4 ultralytics==8.4.226
+
+      - name: Install the package
+        run: pip install -e . --no-deps
+
+      - name: Ruff (lint + format)
+        run: |
+          ruff check src tools tests baseline predict.py
+          ruff format --check src tools tests baseline predict.py
+
+      - name: Unit tests with a coverage gate
+        run: |
+          pytest tests \
+            --cov=ccr --cov-report=term-missing --cov-report=xml \
+            --cov-fail-under=90
+
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage.xml
+          if-no-files-found: ignore

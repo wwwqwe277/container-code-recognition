@@ -193,6 +193,53 @@ def grade(whole_string_accuracy: float) -> str:
     return "fail"
 
 
+def reading_order_accuracy(
+    per_image: Sequence[tuple[Sequence[Target], Sequence[Prediction]]],
+    iou_threshold: float = 0.5,
+    rows: int = 2,
+) -> dict[str, object]:
+    """Score the reading order of multi-container images.
+
+    Section 2.6 of the brief lists de-duplication plus reading-order output as a
+    bonus item with a 95 % target.  A frame only counts when *every* annotated
+    region is matched and the sequence of recognised strings follows the same
+    top-to-bottom, left-to-right order as the ground truth.
+    """
+    from .geometry import reading_order
+
+    multi = 0
+    exact = 0
+    missed = 0
+    order_wrong = 0
+    for image_targets, image_predictions in per_image:
+        if len(image_targets) < 2:
+            continue
+        multi += 1
+        gt_order = reading_order([target.quad for target in image_targets], rows=rows)
+        pred_order = reading_order([prediction.quad for prediction in image_predictions], rows=rows)
+        records = match_targets(image_targets, image_predictions, iou_threshold)
+        by_prediction = {record.pred_index: record.gt_index for record in records}
+        if len(by_prediction) != len(image_targets):
+            missed += 1
+            continue
+        sequence = [by_prediction.get(index, -1) for index in pred_order]
+        sequence = [value for value in sequence if value >= 0]
+        if len(sequence) != len(gt_order):
+            missed += 1
+            continue
+        if sequence == list(gt_order):
+            exact += 1
+        else:
+            order_wrong += 1
+    return {
+        "n_multi_target_images": multi,
+        "n_correct_order": exact,
+        "n_order_wrong": order_wrong,
+        "n_incomplete": missed,
+        "reading_order_accuracy": round(exact / multi, 6) if multi else 0.0,
+    }
+
+
 def confusion_report(matches: Sequence[MatchRecord], limit: int = 10) -> list[dict[str, object]]:
     """Return the most frequent character confusions over matched records."""
     counter: dict[tuple[str, str], int] = {}
