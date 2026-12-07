@@ -19,17 +19,18 @@
 | 字符错误率 CER | ≤6% | ≤3% | ≤1.5% | 6.59% |
 | 定位召回 IoU@0.5 | 90% | 95% | 98% | **98.52%** ✅ 优秀档 |
 | 拒识率（上限 8%） | — | — | — | **2.41%** ✅ 达标 |
-| 端到端时延 GPU（中位 / p95） | 120 ms | 70 ms | 40 ms | **62 / 119 ms** ✅ 达标 |
+| 端到端时延 GPU（中位 / p95） | 120 ms | 70 ms | 40 ms | **56 / 113 ms** ✅ 达标 |
 
 时延为 300 张验证图的实测值（含首图冷启动，因此 max 明显偏高）；重复测量中位数在 46–63 ms 之间波动，取决于机器上同时运行的其他程序。
 
 完整数值见 [`reports/metrics.json`](reports/metrics.json)，消融实验见
 [`reports/ablation.md`](reports/ablation.md)，实验报告见
-[`reports/final_report.pdf`](reports/final_report.pdf)。
+[`reports/final_report.pdf`](reports/final_report.pdf)，**通往优秀档的路线**见
+[`docs/ROADMAP_to_excellent.md`](docs/ROADMAP_to_excellent.md)。
 
 ### 1.1 结论与进展（必读）
 
-- **检测与工程链路达标**：定位召回 **98.52%（优秀档）**、时延 62 ms（中位，良好档）、
+- **检测与工程链路达标**：定位召回 **98.52%（优秀档）**、时延 56 ms（中位，良好档）、
   拒识率 2.41%（≤8%）、测试覆盖率 ≥88%、ruff 零 error、`make setup && make eval` 一键复现。
 - **核心指标仍未达及格线**：整串准确率 80.77%，距离及格（85%）还差 4.2pt；
   CER 6.59%，距离及格线（≤6%）只差 0.6pt。检测已不再是瓶颈（召回 98.52%），
