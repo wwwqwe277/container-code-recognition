@@ -356,6 +356,17 @@ def main(argv: list[str] | None = None) -> int:
     )
     for path in figures.get("good", [])[:2]:
         story.append(Image(str(path), width=16 * cm, height=9 * cm))
+    heatmap = FIGURES / "character_heatmap.png"
+    if heatmap.exists():
+        story.append(
+            para(
+                "逐字符热力图（任务书 2.7 节要求抽查的中间可视化）：每个槽位框的颜色表示"
+                "该字符的置信度（绿 >0.8、橙 >0.45、红更低），下方是预测字符与概率条。"
+                "低置信度槽位正是校验位纠错与拒识机制的输入。",
+                small,
+            )
+        )
+        story.append(Image(str(heatmap), width=8.0 * cm, height=17.0 * cm))
     if "crops" in figures:
         story.append(
             para(

@@ -27,7 +27,13 @@ class SlotRecognizerRunner:
         payload = torch.load(str(checkpoint), map_location=device, weights_only=False)
         self.height = int(payload["height"])
         self.width = int(payload["width"])
-        self.model = build_model(**payload.get("model_config", {}))
+        config = payload.get("model_config", {})
+        if payload.get("architecture") == "pretrained":
+            from .pretrained import build_pretrained_model
+
+            self.model = build_pretrained_model(**config)
+        else:
+            self.model = build_model(**config)
         self.model.load_state_dict(payload["state_dict"])
         self.model.to(device).eval()
         self.mean = float(payload.get("mean", 127.5))

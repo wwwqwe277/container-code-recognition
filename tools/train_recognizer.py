@@ -136,6 +136,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "every training container number)"
         ),
     )
+    parser.add_argument(
+        "--backbone",
+        choices=["slot", "pretrained"],
+        default="slot",
+        help="slot = from-scratch stem, pretrained = ImageNet ResNet-18 stem",
+    )
     parser.add_argument("--device", default=None)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--out", default=str(MODEL_DIR / "recognizer.pt"))
@@ -260,14 +266,34 @@ def main(argv: list[str] | None = None) -> int:
         )
     holdout_loader = DataLoader(holdout_set, batch_size=256, shuffle=False)
 
-    model = build_model(
-        channels=config.channels,
-        model_dim=128,
-        encoder_layers=config.encoder_layers,
-        decoder_layers=config.decoder_layers,
-        heads=config.heads,
-        dropout=config.dropout,
-    ).to(device)
+    if args.backbone == "pretrained":
+        from ccr.rec.pretrained import build_pretrained_model
+
+        model = build_pretrained_model(
+            model_dim=128,
+            encoder_layers=config.encoder_layers,
+            decoder_layers=config.decoder_layers,
+            heads=config.heads,
+            dropout=config.dropout,
+        ).to(device)
+        model_config = dict(model.config)
+    else:
+        model = build_model(
+            channels=config.channels,
+            model_dim=128,
+            encoder_layers=config.encoder_layers,
+            decoder_layers=config.decoder_layers,
+            heads=config.heads,
+            dropout=config.dropout,
+        ).to(device)
+        model_config = {
+            "channels": config.channels,
+            "model_dim": 128,
+            "encoder_layers": config.encoder_layers,
+            "decoder_layers": config.decoder_layers,
+            "heads": config.heads,
+            "dropout": config.dropout,
+        }
     if args.init_from:
         payload = torch.load(args.init_from, map_location=device, weights_only=False)
         model.load_state_dict(payload["state_dict"])
@@ -332,14 +358,8 @@ def main(argv: list[str] | None = None) -> int:
     torch.save(
         {
             "state_dict": best_state,
-            "model_config": {
-                "channels": config.channels,
-                "model_dim": 128,
-                "encoder_layers": config.encoder_layers,
-                "decoder_layers": config.decoder_layers,
-                "heads": config.heads,
-                "dropout": config.dropout,
-            },
+            "model_config": model_config,
+            "architecture": args.backbone,
             "height": int(images.shape[2]),
             "width": int(images.shape[3]),
             "mean": 127.5,

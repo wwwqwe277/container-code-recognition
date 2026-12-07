@@ -119,3 +119,55 @@ def crop_from_predictions(
     from .imageops import rectify
 
     return rectify(image, quad, width, height)
+
+
+def confidence_heatmap(
+    crop: np.ndarray,
+    slot_probs: list[np.ndarray],
+    text: str,
+    out_path: str | Path,
+    scale: int = 2,
+) -> Path:
+    """Render one crop with its eleven per-slot distributions.
+
+    Section 2.7 of the brief lets the teacher ask for the intermediate
+    visualisation (detection boxes and a per-character heat map) of ten test
+    images: this produces the character half of that figure - the strip with slot
+    boundaries, the predicted character, and a bar for how much probability mass
+    the winning class received.
+    """
+    from PIL import Image, ImageDraw
+
+    height, width = crop.shape[:2]
+    if crop.ndim == 2:
+        crop_image = Image.fromarray(crop).convert("RGB")
+    else:
+        crop_image = Image.fromarray(crop).convert("RGB")
+    crop_image = crop_image.resize((width * scale, height * scale), Image.LANCZOS)
+    bar_height = 26
+    canvas = Image.new("RGB", (width * scale, height * scale + bar_height + 14), (18, 18, 18))
+    canvas.paste(crop_image, (0, 0))
+    draw = ImageDraw.Draw(canvas)
+    slot_width = width * scale / len(slot_probs)
+    for index, probabilities in enumerate(slot_probs):
+        left = int(round(index * slot_width))
+        right = int(round((index + 1) * slot_width))
+        peak = float(np.max(probabilities))
+        colour = (60, 200, 90) if peak > 0.8 else (245, 170, 40) if peak > 0.45 else (230, 70, 70)
+        draw.rectangle([left, 0, right - 1, height * scale - 1], outline=colour)
+        bar = int(peak * bar_height)
+        draw.rectangle(
+            [
+                left + 2,
+                height * scale + 14 + bar_height - bar,
+                right - 3,
+                height * scale + 14 + bar_height,
+            ],
+            fill=colour,
+        )
+        label = text[index] if index < len(text) else "?"
+        draw.text((left + 3, height * scale + bar_height + 1), label, fill=(230, 230, 230))
+    destination = Path(out_path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    canvas.save(destination)
+    return destination
