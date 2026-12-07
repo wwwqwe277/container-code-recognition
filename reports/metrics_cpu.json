@@ -1,0 +1,120 @@
+{
+  "project": "container-code-recognition",
+  "split": "val",
+  "generated_at": "2026-12-07T19:44:32",
+  "environment": {
+    "python": "3.12.14",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "device": "cpu"
+  },
+  "metrics": {
+    "n_images": 300,
+    "n_gt_targets": 338,
+    "n_predictions": 415,
+    "n_matched": 333,
+    "n_rejected": 10,
+    "n_correct": 273,
+    "n_text_only_correct": 273,
+    "whole_string_accuracy": 0.807692,
+    "cer": 0.066165,
+    "det_recall": 0.985207,
+    "reject_rate": 0.024096,
+    "mean_iou_matched": 0.8717,
+    "n_false_positives": 82,
+    "grade": "fail"
+  },
+  "grade": "fail",
+  "latency": {
+    "mean_ms": 620.97,
+    "median_ms": 686.72,
+    "p95_ms": 1313.69,
+    "max_ms": 6656.57,
+    "n_images": 300.0
+  },
+  "failure_taxonomy": {
+    "multi_char_error": 46,
+    "garbled": 13,
+    "detection_miss": 5,
+    "rejected": 1
+  },
+  "top_confusions": [
+    {
+      "gt": "F",
+      "pred": "E",
+      "count": 10
+    },
+    {
+      "gt": "1",
+      "pred": "0",
+      "count": 5
+    },
+    {
+      "gt": "5",
+      "pred": "6",
+      "count": 4
+    },
+    {
+      "gt": "0",
+      "pred": "5",
+      "count": 4
+    },
+    {
+      "gt": "2",
+      "pred": "1",
+      "count": 4
+    },
+    {
+      "gt": "2",
+      "pred": "3",
+      "count": 4
+    },
+    {
+      "gt": "0",
+      "pred": "9",
+      "count": 4
+    },
+    {
+      "gt": "W",
+      "pred": "T",
+      "count": 4
+    },
+    {
+      "gt": "H",
+      "pred": "M",
+      "count": 4
+    },
+    {
+      "gt": "5",
+      "pred": "8",
+      "count": 4
+    },
+    {
+      "gt": "L",
+      "pred": "I",
+      "count": 4
+    },
+    {
+      "gt": "P",
+      "pred": "F",
+      "count": 3
+    }
+  ],
+  "thresholds": {
+    "whole_string_accuracy": {
+      "pass": 0.85,
+      "good": 0.9,
+      "excellent": 0.94
+    },
+    "cer": {
+      "pass": 0.06,
+      "good": 0.03,
+      "excellent": 0.015
+    },
+    "det_recall": {
+      "pass": 0.9,
+      "good": 0.95,
+      "excellent": 0.98
+    },
+    "reject_rate_max": 0.08
+  }
+}

@@ -229,6 +229,8 @@ def main(argv: list[str] | None = None) -> int:
 
     story: list[object] = []
     main_metrics = metrics.get("metrics", {}) if isinstance(metrics, dict) else {}
+    cpu_payload = load_json(REPORTS / "metrics_cpu.json", {}) or {}
+    cpu_latency = cpu_payload.get("latency", {}) if isinstance(cpu_payload, dict) else {}
     latency = metrics.get("latency", {}) if isinstance(metrics, dict) else {}
     grade = metrics.get("grade", "n/a") if isinstance(metrics, dict) else "n/a"
 
@@ -286,7 +288,20 @@ def main(argv: list[str] | None = None) -> int:
                     "400ms",
                     f"{latency.get('median_ms', '?')} ms 中位",
                 ],
-            ],
+            ]
+            + (
+                [
+                    [
+                        "时延（本机 CPU）",
+                        "1500ms",
+                        "800ms",
+                        "400ms",
+                        f"{cpu_latency.get('median_ms', '?')} ms 中位",
+                    ]
+                ]
+                if cpu_latency
+                else []
+            ),
             widths=[3.2 * cm, 2.6 * cm, 2.6 * cm, 2.6 * cm, 5.0 * cm],
         )
     )
@@ -331,7 +346,8 @@ def main(argv: list[str] | None = None) -> int:
         para(
             "<b>训练集构造</b>：只用真值框训练会被部署时的几何差异惩罚。同一识别器在真值框上读对 65.68%，"
             "在检测框上只有 54.60%，这 11pt 完全来自框的外扩/轻微旋转/偏心。因此每个目标生成两份裁剪"
-            "（真值框 + 匹配到的检测框），训练集 1095→2164，整串准确率 52.07%→68.05%。<br/>"
+            "（真值框 + 匹配到的检测框），训练集 1095→2164；同口径整串准确率 41.72%→73.96%，"
+            "再叠加三模型概率集成到 80.77%。<br/>"
             "<b>检测</b>：箱号是又细又长的旋转文本，水平框在倾斜 20° 时与四点真值的 IoU 已低于 0.5，"
             "因此检测阶段使用 YOLO11n-OBB，从 DOTA 预训练权重在 900 张训练图上微调，输入 1024。<br/>"
             "<b>矫正</b>：按四边形做透视变换，把区域长边映射到水平轴，输出 320×48 灰度条带，"
@@ -527,7 +543,14 @@ def main(argv: list[str] | None = None) -> int:
         gap_rows = [["目标档位", "需要读对", "还要多对", "对识别器的要求（假设漏检全修好）"]]
         for label, rate in (("及格 85%", 0.85), ("良好 90%", 0.90), ("优秀 94%", 0.94)):
             needed = round(rate * n_gt)
-            gap_rows.append([label, str(needed), f"+{needed - n_correct}", f"{needed / max(1, n_matched) * 100:.1f}%"])
+            gap_rows.append(
+                [
+                    label,
+                    str(needed),
+                    f"+{needed - n_correct}",
+                    f"{needed / max(1, n_matched) * 100:.1f}%",
+                ]
+            )
         story.append(table(gap_rows, widths=[3.0 * cm, 3.0 * cm, 3.0 * cm, 7.0 * cm]))
         story.append(Spacer(1, 0.2 * cm))
         story.append(
