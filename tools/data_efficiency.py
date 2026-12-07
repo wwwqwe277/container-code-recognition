@@ -59,7 +59,16 @@ def main(argv: list[str] | None = None) -> int:
 
     images, texts = load_crops(BASE / "manifest_val_det.jsonl", BASE, apply_rotation=False)
     points = [int(value) for value in args.points.split(",") if value.strip()]
+    out_path = Path(args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
     results: list[dict[str, float]] = []
+    if out_path.exists():
+        try:
+            results = json.loads(out_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            results = []
+    done = {int(row["training_images"]) for row in results}
+    points = [point for point in points if point not in done]
     for n_images in points:
         manifest = subset_manifest(n_images, BASE / f"manifest_subset_{n_images}.jsonl")
         checkpoint = PROJECT_ROOT / "models" / f"subset_{n_images}.pt"
@@ -95,13 +104,13 @@ def main(argv: list[str] | None = None) -> int:
             correct += int(chosen == texts[index])
         accuracy = correct / len(images)
         results.append({"training_images": n_images, "recognition_accuracy": round(accuracy, 4)})
+        results.sort(key=lambda row: int(row["training_images"]))
+        out_path.write_text(json.dumps(results, indent=2), encoding="utf-8")
         print(f"[{n_images} images] recognition accuracy {accuracy:.4f}", flush=True)
         checkpoint.unlink(missing_ok=True)
 
-    out = Path(args.out)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(results, indent=2), encoding="utf-8")
-    print(f"wrote {out}")
+    out_path.write_text(json.dumps(results, indent=2), encoding="utf-8")
+    print(f"wrote {out_path}")
     return 0
 
 
