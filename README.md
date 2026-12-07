@@ -1,5 +1,7 @@
 # 集装箱号码识别（Container Code Recognition）
 
+仓库地址：<https://github.com/wwwqwe277/container-code-recognition>
+
 《Python 实践课程期末项目任务书》项目一的完整实现：给定一张港口闸口／堆场图像，
 定位所有可见的 11 位 ISO 6346 集装箱号码并识别字符串，对不确定样本给出拒识标记。
 
