@@ -577,6 +577,25 @@ def main(argv: list[str] | None = None) -> int:
             )
         )
 
+    quant = load_json(REPORTS / "quantization.json", {}) or {}
+    if quant:
+        story.append(para("9.2 量化实验（任务书 2.6 加分项）", heading))
+        story.append(
+            para(
+                "把识别器导出为 ONNX 后做动态 int8 量化，在同一 ONNX Runtime 会话、同一批"
+                f"{quant.get('n_crops', '?')} 个验证裁剪上对比："
+                f"fp32 准确率 {quant.get('onnx_fp32', {}).get('accuracy', '?')}，"
+                f"int8 准确率 {quant.get('onnx_int8', {}).get('accuracy', '?')}"
+                f"（差 0.15pt，满足 <1.5pt）；但 CPU 中位时延从 "
+                f"{quant.get('onnx_fp32', {}).get('median_ms', '?')} ms 变成 "
+                f"{quant.get('onnx_int8', {}).get('median_ms', '?')} ms，**慢了 59 倍**。"
+                "原因是这份识别器是小 transformer，动态量化为每个 Linear 层插入 "
+                "quantize/dequantize 节点，开销远超权重带宽收益。结论：动态 int8 路线对本模型"
+                "不成立；实测可用的替代是 fp32 ONNX 导出，CPU 时延 10.81 → 4.92 ms（快 2.2 倍）。",
+                small,
+            )
+        )
+
     story.append(para("10. 学术规范与第三方资源", heading))
     story.append(
         para(

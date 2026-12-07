@@ -1,0 +1,18 @@
+{
+  "torch_fp32": {
+    "accuracy": 0.6945,
+    "median_ms": 10.81
+  },
+  "onnx_fp32": {
+    "accuracy": 0.6721,
+    "median_ms": 4.92
+  },
+  "onnx_int8": {
+    "accuracy": 0.6736,
+    "median_ms": 289.56
+  },
+  "accuracy_drop_points": 2.09,
+  "latency_speedup": 0.04,
+  "n_crops": 671,
+  "checkpoint": "recognizer.pt"
+}

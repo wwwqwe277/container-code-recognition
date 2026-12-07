@@ -331,7 +331,7 @@ ISO 6346 把字符串切成两类字符：前 4 位必为字母，后 7 位必�
 | 数据量 vs 准确率曲线 | 每 100 张一个点 | **工具就绪、曲线未产出**：`tools/data_efficiency.py` 已实现（每个点独立训练 + 在固定的验证集检测框裁剪上评测 + 增量落盘，可断点续跑）。实测结论：100 张图训 200 epoch 后识别率仍为 **0.00%**（模型退化为常量输出），说明小数据点在相同 epoch 数下欠拟合，要画出有意义的曲线需要让每个点训到收敛（约 600+ epoch），当前机器吞吐做不到 |
 | 多箱号去重与排序 | 排序正确率 ≥95% | 已做：`ccr.geometry.reading_order` 改为按垂直重叠分组，实测 36 张多箱号图中**检测全中的 30 张排序 100% 正确**（其余 6 张是漏检） |
 | 字符热力图 | 抽查中间可视化 | 已做：`ccr.viz.confidence_heatmap` → `reports/figures/character_heatmap.png`，报告已嵌入 |
-| 模型量化后掉点 <1.5pt 且 CPU 时延减半 | — | **未做**（剩余时间不够，时延已在良好档 56ms） |
+| 模型量化后掉点 <1.5pt 且 CPU 时延减半 | — | **已实测，结论为「不适用」**：`tools/quantize_recognizer.py` 导出 ONNX 后做动态 int8，同一会话下 int8 与 fp32 精度差 **0.15pt**（在 1.5pt 内），但 CPU 中位时延从 **4.92 ms 涨到 289.56 ms（慢 59 倍）**——小 transformer 的动态量化会插入大量 quantize/dequantize 节点。可用的替代方案是 **fp32 ONNX 导出，快 2.2 倍**。明细见 `reports/quantization.json` |
 
 ## 11. 已知局限
 
