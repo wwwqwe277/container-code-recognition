@@ -25,10 +25,12 @@ from .infer import SlotRecognizerRunner
 class EnsembleRunner:
     """Average the per-slot probabilities of several recognisers."""
 
-    def __init__(self, checkpoints: list[str | Path], device: str = "cpu") -> None:
+    def __init__(
+        self, checkpoints: list[str | Path], device: str = "cpu", half: bool = False
+    ) -> None:
         if not checkpoints:
             raise ValueError("an ensemble needs at least one checkpoint")
-        self.members = [SlotRecognizerRunner(path, device) for path in checkpoints]
+        self.members = [SlotRecognizerRunner(path, device, half=half) for path in checkpoints]
         self.device = device
         first = self.members[0]
         self.height = first.height
@@ -48,6 +50,21 @@ class EnsembleRunner:
         maxima = np.array([float(row[i]) for row, i in zip(averaged, indices, strict=True)])
         score = float(np.exp(np.mean(np.log(np.clip(maxima, 1e-6, 1.0)))))
         return RecognizerOutput(text=decode(indices), score=score, slot_probs=averaged)
+
+    def recognize_batch(self, crops: list[npt.NDArray[np.uint8]]) -> list[RecognizerOutput]:
+        """Return the ensemble reading of every crop in one pass per member."""
+        per_member = [member.recognize_batch(crops) for member in self.members]
+        outputs: list[RecognizerOutput] = []
+        for index in range(len(crops)):
+            averaged = [
+                np.mean([member[index].slot_probs[slot] for member in per_member], axis=0)
+                for slot in range(len(per_member[0][index].slot_probs))
+            ]
+            indices = [int(np.argmax(row)) for row in averaged]
+            maxima = np.array([float(row[i]) for row, i in zip(averaged, indices, strict=True)])
+            score = float(np.exp(np.mean(np.log(np.clip(maxima, 1e-6, 1.0)))))
+            outputs.append(RecognizerOutput(text=decode(indices), score=score, slot_probs=averaged))
+        return outputs
 
     def __len__(self) -> int:
         """Return the number of ensemble members."""

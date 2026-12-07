@@ -1,7 +1,7 @@
 {
   "project": "container-code-recognition",
   "split": "val",
-  "generated_at": "2026-12-07T18:28:26",
+  "generated_at": "2026-12-07T20:27:38",
   "environment": {
     "python": "3.12.14",
     "platform": "Windows-11-10.0.26300-SP0",
@@ -25,10 +25,10 @@
   },
   "grade": "fail",
   "latency": {
-    "mean_ms": 74.75,
-    "median_ms": 56.14,
-    "p95_ms": 113.09,
-    "max_ms": 2188.17,
+    "mean_ms": 59.61,
+    "median_ms": 46.8,
+    "p95_ms": 79.83,
+    "max_ms": 2132.47,
     "n_images": 300.0
   },
   "failure_taxonomy": {

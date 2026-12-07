@@ -127,6 +127,10 @@ class _FakeRecognizer:
         self.text = text
         self.score = score
 
+    def recognize_batch(self, crops: list[np.ndarray]) -> list[pipeline.RecognizerOutput]:
+        """Batch counterpart used by the pipeline."""
+        return [self.recognize(crop) for crop in crops]
+
     def recognize(self, crop: np.ndarray) -> pipeline.RecognizerOutput:
         """Return the canned string with uniform slot probabilities."""
         del crop

@@ -34,6 +34,10 @@ class _Stub:
         del image
         return [(_quad(), 0.9)]
 
+    def recognize_batch(self, crops):
+        """Batch counterpart of :meth:`recognize`."""
+        return [self.recognize(crop) for crop in crops]
+
     def recognize(self, crop: np.ndarray) -> pipeline.RecognizerOutput:
         """Return a fixed reading."""
         del crop

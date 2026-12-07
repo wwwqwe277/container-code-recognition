@@ -129,10 +129,11 @@ class ContainerCodePipeline:
 
     def _read_one(self, crop: np.ndarray) -> RecognizerOutput:
         """Read one crop, resolving the 0/180 degree ambiguity when enabled."""
-        upright = self.recognizer.recognize(crop)  # type: ignore[attr-defined]
         if not self.config.orientation_tta:
-            return upright
-        flipped = self.recognizer.recognize(np.rot90(crop, k=2))  # type: ignore[attr-defined]
+            return self.recognizer.recognize(crop)  # type: ignore[attr-defined]
+        upright, flipped = self.recognizer.recognize_batch(  # type: ignore[attr-defined]
+            [crop, np.rot90(crop, k=2)]
+        )
         if flipped.score > upright.score + 1e-9:
             return flipped
         return upright
@@ -232,7 +233,11 @@ def load_pipeline(
     ensemble_file = directory / "recognizer_ensemble.json"
     if ensemble_file.exists():
         members = json.loads(ensemble_file.read_text(encoding="utf-8"))["checkpoints"]
-        recognizer: object = EnsembleRunner([directory / name for name in members], runtime)
+        recognizer: object = EnsembleRunner(
+            [directory / name for name in members], runtime, half=INFERENCE.recognizer_half
+        )
     else:
-        recognizer = SlotRecognizerRunner(directory / "recognizer.pt", device=runtime)
+        recognizer = SlotRecognizerRunner(
+            directory / "recognizer.pt", device=runtime, half=INFERENCE.recognizer_half
+        )
     return ContainerCodePipeline(detector, recognizer, INFERENCE, runtime)
