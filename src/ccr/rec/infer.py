@@ -29,7 +29,7 @@ class SlotRecognizerRunner:
         self.height = int(payload["height"])
         self.width = int(payload["width"])
         config = payload.get("model_config", {})
-        if payload.get("architecture") == "pretrained":
+        if payload.get("architecture") in ("pretrained", "resnet34"):
             from .pretrained import build_pretrained_model
 
             # The checkpoint carries every weight, so building the backbone with

@@ -78,3 +78,13 @@ _rotation_map.json
 models/recognizer_clean.pt
 _torch_cache/
 models/recognizer_v2.pt
+_tta_eval.py
+_box_tta_sweep.py
+_tau_checksum_sweep.py
+_fine_sweep.py
+_member_sweep.py
+_micro_sweep.py
+_scale_sets.py
+models/recognizer_r34.pt
+models/recognizer_pt.pt
+models/recognizer_pt_s*.pt

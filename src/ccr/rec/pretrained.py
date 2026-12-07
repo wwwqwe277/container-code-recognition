@@ -24,12 +24,18 @@ from ..charset import N_SLOTS, SLOT_SIZES
 class PretrainedEncoder(nn.Module):
     """ResNet-18 up to ``layer2`` (stride 8) as a column-sequence encoder."""
 
-    def __init__(self, pretrained: bool = True, model_dim: int = 128) -> None:
+    def __init__(
+        self, pretrained: bool = True, model_dim: int = 128, depth: int = 18
+    ) -> None:
         super().__init__()
-        from torchvision.models import ResNet18_Weights, resnet18
+        from torchvision import models
 
-        weights = ResNet18_Weights.IMAGENET1K_V1 if pretrained else None
-        source = resnet18(weights=weights)
+        if depth == 34:
+            weights = models.ResNet34_Weights.IMAGENET1K_V1 if pretrained else None
+            source = models.resnet34(weights=weights)
+        else:
+            weights = models.ResNet18_Weights.IMAGENET1K_V1 if pretrained else None
+            source = models.resnet18(weights=weights)
         # Keep conv1 (stride 2) + layer1 (stride 4) + layer2 (stride 8).
         self.stem = nn.Sequential(
             source.conv1,
@@ -63,6 +69,7 @@ class SlotRecognizerBackbone(nn.Module):
         heads: int = 4,
         dropout: float = 0.1,
         pretrained: bool = True,
+        depth: int = 18,
     ) -> None:
         super().__init__()
         self.config = {
@@ -72,8 +79,9 @@ class SlotRecognizerBackbone(nn.Module):
             "heads": heads,
             "dropout": dropout,
             "pretrained": pretrained,
+            "depth": depth,
         }
-        self.backbone = PretrainedEncoder(pretrained=pretrained, model_dim=model_dim)
+        self.backbone = PretrainedEncoder(pretrained=pretrained, model_dim=model_dim, depth=depth)
         from .model import PositionalEncoding
 
         self.positional = PositionalEncoding(model_dim)
@@ -124,7 +132,15 @@ def torch_randn(rows: int, cols: int) -> Tensor:
 
 def build_pretrained_model(**overrides: object) -> SlotRecognizerBackbone:
     """Instantiate the pretrained-stem recogniser."""
-    allowed = {"model_dim", "encoder_layers", "decoder_layers", "heads", "dropout", "pretrained"}
+    allowed = {
+        "model_dim",
+        "encoder_layers",
+        "decoder_layers",
+        "heads",
+        "dropout",
+        "pretrained",
+        "depth",
+    }
     kwargs = {key: value for key, value in overrides.items() if key in allowed}
     return SlotRecognizerBackbone(**kwargs)  # type: ignore[arg-type]
 

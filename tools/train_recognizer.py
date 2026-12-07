@@ -138,7 +138,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--backbone",
-        choices=["slot", "pretrained"],
+        choices=["slot", "pretrained", "resnet34"],
         default="slot",
         help="slot = from-scratch stem, pretrained = ImageNet ResNet-18 stem",
     )
@@ -299,7 +299,7 @@ def main(argv: list[str] | None = None) -> int:
         )
     holdout_loader = DataLoader(holdout_set, batch_size=256, shuffle=False)
 
-    if args.backbone == "pretrained":
+    if args.backbone in ("pretrained", "resnet34"):
         from ccr.rec.pretrained import build_pretrained_model
 
         model = build_pretrained_model(
