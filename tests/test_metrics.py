@@ -185,7 +185,16 @@ def test_reading_order_accuracy_counts_complete_frames_only() -> None:
     lower = _target("TIIU5290490", 0.0)
     lower.quad[:, 1] += 200.0
     good = metrics.reading_order_accuracy(
-        [([left, right, lower], [_prediction("CSQU3054383"), _prediction("GLDU9758184", 200.0), _prediction("TIIU5290490")])]
+        [
+            (
+                [left, right, lower],
+                [
+                    _prediction("CSQU3054383"),
+                    _prediction("GLDU9758184", 200.0),
+                    _prediction("TIIU5290490"),
+                ],
+            )
+        ]
     )
     assert good["n_multi_target_images"] == 1
     assert good["n_incomplete"] == 1

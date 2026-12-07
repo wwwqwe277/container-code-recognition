@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import sys
-from pathlib import Path
 
 sys.path.insert(0, "src")
 
@@ -14,7 +13,6 @@ from ccr.dataset import load_split
 from ccr.geometry import quad_aspect
 from ccr.metrics import match_targets
 from ccr.pipeline import load_pipeline
-from ccr.types import Prediction
 
 samples = load_split("val", DATA)
 pipeline = load_pipeline(None, None)
