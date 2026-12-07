@@ -32,7 +32,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """Parse command line arguments."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--points", default="100,200,400,600,900")
-    parser.add_argument("--epochs", type=int, default=60)
+    parser.add_argument(
+        "--steps",
+        type=int,
+        default=3000,
+        help="optimiser steps per point; equal compute makes the curve comparable",
+    )
+    parser.add_argument("--epochs", type=int, default=0, help="override --steps")
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--lr", type=float, default=2e-3)
     parser.add_argument("--out", default=str(PROJECT_ROOT / "reports/data_efficiency.json"))
@@ -72,13 +78,22 @@ def main(argv: list[str] | None = None) -> int:
     for n_images in points:
         manifest = subset_manifest(n_images, BASE / f"manifest_subset_{n_images}.jsonl")
         checkpoint = PROJECT_ROOT / "models" / f"subset_{n_images}.pt"
+        # Equal compute per point: derive the epoch count from the number of crops
+        # so every point takes the same number of optimiser steps.
+        n_crops = sum(1 for _ in manifest.open(encoding="utf-8"))
+        batches = max(1, n_crops // args.batch_size)
+        epochs = args.epochs or max(40, round(args.steps / batches))
+        print(
+            f"[{n_images} images] {n_crops} crops, {batches} batches/epoch, {epochs} epochs",
+            flush=True,
+        )
         command = [
             sys.executable,
             str(PROJECT_ROOT / "tools/train_recognizer.py"),
             "--manifest",
             str(manifest),
             "--epochs",
-            str(args.epochs),
+            str(epochs),
             "--batch-size",
             str(args.batch_size),
             "--lr",

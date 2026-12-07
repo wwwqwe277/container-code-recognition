@@ -1,0 +1,14 @@
+[
+  {
+    "training_images": 100,
+    "recognition_accuracy": 0.0
+  },
+  {
+    "training_images": 300,
+    "recognition_accuracy": 0.1133
+  },
+  {
+    "training_images": 600,
+    "recognition_accuracy": 0.5574
+  }
+]
