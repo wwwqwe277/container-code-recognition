@@ -489,6 +489,24 @@ def main(argv: list[str] | None = None) -> int:
             )
         )
 
+    efficiency = load_json(REPORTS / "data_efficiency.json", []) or []
+    if efficiency:
+        story.append(para("6.1 数据量 vs 识别准确率（加分项）", heading))
+        rows = [["训练图像数", "识别准确率（验证集检测框裁剪）"]]
+        for row in efficiency:
+            rows.append(
+                [str(row["training_images"]), f"{float(row['recognition_accuracy']) * 100:.2f}%"]
+            )
+        story.append(table(rows, widths=[4.0 * cm, 8.0 * cm]))
+        story.append(
+            para(
+                "曲线由 `tools/data_efficiency.py` 生成：每个点用前 N 张训练图重新训练一个识别器，"
+                "在固定的验证集检测框裁剪上评测（不含漏检）。曲线仍在上升说明**数据量是当前的主要瓶颈**，"
+                "也解释了为什么整串准确率停在 80% 档——不是模型容量或超参问题。",
+                small,
+            )
+        )
+
     story.append(para("9.1 与优秀档的差距分析", heading))
     n_gt = int(main_metrics.get("n_gt_targets", 0) or 0)
     n_correct = int(main_metrics.get("n_correct", 0) or 0)

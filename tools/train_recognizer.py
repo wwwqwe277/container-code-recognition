@@ -199,6 +199,39 @@ def _manifest_rows(path: str | Path) -> list[dict[str, object]]:
     return rows
 
 
+def _write_checkpoint(
+    args: argparse.Namespace,
+    model: object,
+    model_config: dict[str, object],
+    images: np.ndarray,
+    best_accuracy: float,
+    history: list[dict[str, float]],
+) -> None:
+    """Write the current weights so an interrupted run is never wasted."""
+    import torch
+
+    out_path = Path(args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    torch.save(
+        {
+            "state_dict": {
+                key: value.detach().cpu().clone()
+                for key, value in model.state_dict().items()  # type: ignore[attr-defined]
+            },
+            "model_config": model_config,
+            "architecture": args.backbone,
+            "height": int(images.shape[2]),
+            "width": int(images.shape[3]),
+            "mean": 127.5,
+            "std": 64.0,
+            "holdout_accuracy": best_accuracy,
+            "history": history,
+            "tag": args.tag + "-partial",
+        },
+        out_path,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     """Train the recogniser and save the best checkpoint."""
     args = parse_args(argv)
@@ -344,6 +377,8 @@ def main(argv: list[str] | None = None) -> int:
             best_state = {
                 key: value.detach().cpu().clone() for key, value in model.state_dict().items()
             }
+        if args.save_last and (epoch % 10 == 0 or epoch == args.epochs):
+            _write_checkpoint(args, model, model_config, images, best_accuracy, history)
         if epoch % 5 == 0 or epoch == 1:
             elapsed = time.time() - started
             print(
