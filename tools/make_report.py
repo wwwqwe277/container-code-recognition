@@ -527,12 +527,12 @@ def main(argv: list[str] | None = None) -> int:
         gap_rows = [["目标档位", "需要读对", "还要多对", "对识别器的要求（假设漏检全修好）"]]
         for label, rate in (("及格 85%", 0.85), ("良好 90%", 0.90), ("优秀 94%", 0.94)):
             needed = round(rate * n_gt)
-            gap_rows.append([label, str(needed), f"+{needed - n_correct}", f"{rate * 100:.1f}%"])
+            gap_rows.append([label, str(needed), f"+{needed - n_correct}", f"{needed / max(1, n_matched) * 100:.1f}%"])
         story.append(table(gap_rows, widths=[3.0 * cm, 3.0 * cm, 3.0 * cm, 7.0 * cm]))
         story.append(Spacer(1, 0.2 * cm))
         story.append(
             para(
-                "这条算式的含义是：**优秀档要求识别器在未见过的箱号上达到约 94.6%**。"
+                "这条算式的含义是：<b>优秀档要求识别器在未见过的箱号上达到约 94.6%</b>。"
                 f"当前识别器在已匹配区域上的准确率是 "
                 f"{n_correct / max(1, n_matched) * 100:.1f}%，差距约 11pt。"
                 "这不是调参能补的：训练集只有 627 个唯一箱号，而 36 类字符识别器要在油漆污损、"
