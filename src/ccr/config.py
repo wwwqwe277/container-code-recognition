@@ -102,14 +102,14 @@ class InferenceConfig:
 
     iou_threshold: float = 0.5
     match_iou: float = 0.5
-    reject_threshold: float = 0.30
+    reject_threshold: float = 0.15
     checksum_repair: str = "check_digit"
     max_reject_rate: float = 0.08
     dedup_iou: float = 0.6
     orientation_tta: bool = True
     #: Scale factors applied to every rectified crop before recognition; the
     #: per-slot probabilities are averaged.  (1.0,) disables the extra passes.
-    tta_scales: tuple[float, ...] = (1.0,)
+    tta_scales: tuple[float, ...] = (0.95, 1.05, 1.15)
     #: Run the recognisers in half precision on CUDA (roughly a 1.5x speedup
     #: on the recognition half of the pipeline, verified against the fp32 run).
     recognizer_half: bool = False
@@ -118,7 +118,7 @@ class InferenceConfig:
     #: recogniser was trained on ground-truth *and* detector quads, so this is a
     #: residual calibration: the detector slightly clips the end characters and
     #: expanding by 8 % recovers them (72.49 % -> 73.67 % on validation).
-    box_scale: float = 1.00
+    box_scale: float = 1.04
     min_aspect: float = 1.6
     max_aspect: float = 40.0
 

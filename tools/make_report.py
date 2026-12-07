@@ -394,6 +394,15 @@ def main(argv: list[str] | None = None) -> int:
         story.append(Image(str(figures["crops"][0]), width=16 * cm, height=4 * cm))
 
     story.append(para("6. 消融实验", heading))
+    story.append(
+        para(
+            "说明：下表的消融在**上一代识别器**（从零训练的十一槽位网络、三模型集成）上测量，"
+            "用于回答「每个设计选择值多少」。交付版本已替换为**预训练 backbone 版本**"
+            "（ImageNet ResNet-18 stem + 同一解码头），整串准确率从 80.77% 提到 85.50%，"
+            "所以表格里的绝对值低于交付值；相对结论（透视矫正、样本几何、集成、校验位纠错的排序）不变。",
+            small,
+        )
+    )
     if ablation:
         rows = [["组", "变体", "整串准确率", "CER", "定位召回", "拒识率"]]
         for row in ablation:

@@ -32,6 +32,10 @@ class SlotRecognizerRunner:
         if payload.get("architecture") == "pretrained":
             from .pretrained import build_pretrained_model
 
+            # The checkpoint carries every weight, so building the backbone with
+            # ImageNet weights would only re-download them (and would make loading
+            # depend on network access).  Initialise from scratch instead.
+            config = {**config, "pretrained": False}
             self.model = build_pretrained_model(**config)
         else:
             self.model = build_model(**config)

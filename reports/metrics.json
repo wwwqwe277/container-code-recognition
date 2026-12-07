@@ -1,7 +1,7 @@
 {
   "project": "container-code-recognition",
   "split": "val",
-  "generated_at": "2026-12-07T20:27:38",
+  "generated_at": "2026-12-07T22:03:29",
   "environment": {
     "python": "3.12.14",
     "platform": "Windows-11-10.0.26300-SP0",
@@ -12,71 +12,51 @@
     "n_gt_targets": 338,
     "n_predictions": 415,
     "n_matched": 333,
-    "n_rejected": 10,
-    "n_correct": 273,
-    "n_text_only_correct": 273,
-    "whole_string_accuracy": 0.807692,
-    "cer": 0.065896,
+    "n_rejected": 0,
+    "n_correct": 289,
+    "n_text_only_correct": 289,
+    "whole_string_accuracy": 0.85503,
+    "cer": 0.052179,
     "det_recall": 0.985207,
-    "reject_rate": 0.024096,
+    "reject_rate": 0.0,
     "mean_iou_matched": 0.8717,
     "n_false_positives": 82,
-    "grade": "fail"
+    "grade": "pass"
   },
-  "grade": "fail",
+  "grade": "pass",
   "latency": {
-    "mean_ms": 59.61,
-    "median_ms": 46.8,
-    "p95_ms": 79.83,
-    "max_ms": 2132.47,
+    "mean_ms": 201.65,
+    "median_ms": 162.59,
+    "p95_ms": 369.13,
+    "max_ms": 819.97,
     "n_images": 300.0
   },
   "failure_taxonomy": {
-    "multi_char_error": 46,
-    "garbled": 13,
+    "multi_char_error": 34,
+    "garbled": 9,
     "detection_miss": 5,
-    "rejected": 1
+    "single_char_error": 1
   },
   "top_confusions": [
     {
       "gt": "F",
       "pred": "E",
-      "count": 10
+      "count": 7
     },
     {
       "gt": "1",
-      "pred": "0",
-      "count": 5
-    },
-    {
-      "gt": "5",
-      "pred": "6",
-      "count": 4
-    },
-    {
-      "gt": "0",
-      "pred": "5",
-      "count": 4
-    },
-    {
-      "gt": "2",
-      "pred": "1",
-      "count": 4
-    },
-    {
-      "gt": "2",
-      "pred": "3",
-      "count": 4
-    },
-    {
-      "gt": "0",
-      "pred": "9",
-      "count": 4
+      "pred": "7",
+      "count": 6
     },
     {
       "gt": "W",
       "pred": "T",
-      "count": 4
+      "count": 5
+    },
+    {
+      "gt": "P",
+      "pred": "C",
+      "count": 5
     },
     {
       "gt": "H",
@@ -84,18 +64,38 @@
       "count": 4
     },
     {
-      "gt": "5",
+      "gt": "0",
+      "pred": "6",
+      "count": 4
+    },
+    {
+      "gt": "D",
+      "pred": "M",
+      "count": 4
+    },
+    {
+      "gt": "2",
+      "pred": "0",
+      "count": 4
+    },
+    {
+      "gt": "7",
+      "pred": "1",
+      "count": 3
+    },
+    {
+      "gt": "2",
       "pred": "8",
-      "count": 4
+      "count": 3
     },
     {
-      "gt": "L",
-      "pred": "I",
-      "count": 4
-    },
-    {
-      "gt": "P",
+      "gt": "T",
       "pred": "F",
+      "count": 3
+    },
+    {
+      "gt": "0",
+      "pred": "3",
       "count": 3
     }
   ],
