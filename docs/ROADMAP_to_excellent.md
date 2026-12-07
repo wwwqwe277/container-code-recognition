@@ -56,6 +56,13 @@
   3. 替换点只有 `ccr.rec` 的实现，`pipeline.py` / `predict.py` / 评测脚本都不用改。
 - 风险：Windows 上 Paddle 装包（本次已确认 CPU 版可装可导入，GPU 版需 cu11.8/12.0 运行时）。
 
+**进度（已铺好的地基）**：`src/ccr/rec/pretrained.py` 已经实现了「ImageNet 预训练 ResNet-18
+stem + 原有十一槽位解码头」，用 `tools/train_recognizer.py --backbone pretrained` 即可训练，
+`SlotRecognizerRunner` 会按 checkpoint 里的 `architecture` 字段自动选模型。也就是说
+**换成任何预训练 backbone（含 PP-OCR 的 SVTR/LCNet）都只是替换 `PretrainedEncoder` 一处**，
+训练脚本、评测脚本、`predict.py` 全都不用动。
+本轮没有跑完这条训练的原因纯粹是机器吞吐问题（单 epoch 从 3.6s 掉到 16s+，中途多次崩溃）。
+
 ### 路线 B（需要外部资源）：扩数据
 
 优秀要求识别器在**未见过的箱号**上 95%+，对应至少 5000–10000 个唯一箱号
