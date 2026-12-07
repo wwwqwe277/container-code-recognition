@@ -122,3 +122,36 @@ def test_deduplicate_keeps_reading_order() -> None:
     right = Prediction(quad=_quad(200.0), text="GLDU9758184", score=0.8)
     kept = pipeline.deduplicate([right, left], 0.6)
     assert [p.text for p in kept] == ["CSQU3054383", "GLDU9758184"]
+
+
+def test_scale_crop_is_a_noop_for_one() -> None:
+    """A factor of one returns the input untouched."""
+    crop = np.zeros((48, 320, 3), dtype=np.uint8)
+    assert pipeline._scale_crop(crop, 1.0) is crop
+
+
+def test_scale_crop_zooms_and_keeps_size() -> None:
+    """Zooming keeps the canvas and actually changes the pixels."""
+    crop = np.arange(48 * 320 * 3, dtype=np.uint8).reshape(48, 320, 3)
+    zoomed = pipeline._scale_crop(crop, 1.2)
+    assert zoomed.shape == crop.shape
+    assert not np.array_equal(zoomed, crop)
+
+
+def test_scale_tta_averages_probabilities() -> None:
+    """Two scales produce one reading whose slots are the averaged vectors."""
+    from dataclasses import replace
+
+    from ccr.config import INFERENCE
+
+    stub = _Stub()
+    engine = pipeline.ContainerCodePipeline(
+        stub,  # type: ignore[arg-type]
+        stub,  # type: ignore[arg-type]
+        replace(INFERENCE, tta_scales=(1.0, 1.15)),
+    )
+    crop = np.zeros((48, 320, 3), dtype=np.uint8)
+    output = engine.read_region(crop, _quad())
+    assert output.text == "CSQU3054383"
+    assert len(output.slot_probs) == 11
+    assert 0.0 < output.score <= 1.0

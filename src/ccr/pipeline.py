@@ -29,6 +29,29 @@ MIN_ASPECT = 1.6
 MAX_ASPECT = 40.0
 
 
+def _scale_crop(crop: np.ndarray, factor: float) -> np.ndarray:
+    """Zoom *crop* by *factor* around its centre, keeping the output size.
+
+    A recogniser trained on boxes with a particular margin is sensitive to how
+    much of the glyph the box captures; averaging several zoom levels makes the
+    reading robust to the detector's residual box error.
+    """
+    if abs(factor - 1.0) < 1e-6:
+        return crop
+    import cv2
+
+    height, width = crop.shape[:2]
+    centre = (width / 2.0, height / 2.0)
+    matrix = cv2.getRotationMatrix2D(centre, 0.0, factor)
+    return cv2.warpAffine(
+        crop,
+        matrix,
+        (width, height),
+        flags=cv2.INTER_LINEAR,
+        borderMode=cv2.BORDER_REPLICATE,
+    )
+
+
 class ContainerCodePipeline:
     """End-to-end detector + recogniser + post-processing pipeline."""
 
@@ -85,6 +108,27 @@ class ContainerCodePipeline:
         collapses to a near-uniform distribution.
         """
         crop = rectify(image, quad, self.recognizer.width, self.recognizer.height)  # type: ignore[attr-defined]
+        candidates = [
+            self._read_one(_scale_crop(crop, factor)) for factor in self.config.tta_scales
+        ]
+        if len(candidates) == 1:
+            return candidates[0]
+        averaged = [
+            np.mean([candidate.slot_probs[slot] for candidate in candidates], axis=0)
+            for slot in range(len(candidates[0].slot_probs))
+        ]
+        indices = [int(np.argmax(row)) for row in averaged]
+        maxima = np.array([float(row[i]) for row, i in zip(averaged, indices, strict=True)])
+        from .charset import decode
+
+        return RecognizerOutput(
+            text=decode(indices),
+            score=float(np.exp(np.mean(np.log(np.clip(maxima, 1e-6, 1.0))))),
+            slot_probs=averaged,
+        )
+
+    def _read_one(self, crop: np.ndarray) -> RecognizerOutput:
+        """Read one crop, resolving the 0/180 degree ambiguity when enabled."""
         upright = self.recognizer.recognize(crop)  # type: ignore[attr-defined]
         if not self.config.orientation_tta:
             return upright

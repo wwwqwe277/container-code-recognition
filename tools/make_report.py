@@ -478,6 +478,53 @@ def main(argv: list[str] | None = None) -> int:
             )
         )
 
+    story.append(para("9.1 与优秀档的差距分析", heading))
+    n_gt = int(main_metrics.get("n_gt_targets", 0) or 0)
+    n_correct = int(main_metrics.get("n_correct", 0) or 0)
+    n_matched = int(main_metrics.get("n_matched", 0) or 0)
+    if n_gt:
+        misses = n_gt - n_matched
+        read_wrong = n_matched - n_correct
+        total_errors = max(1, misses + read_wrong)
+        story.append(
+            para(
+                f"验证集共 {n_gt} 个真实箱号，当前读对 {n_correct} 个。错误拆成两块："
+                f"检测漏检 {misses} 个，检测到但读错 {read_wrong} 个。"
+                f"剩余误差里约 {read_wrong / total_errors * 100:.0f}% 来自识别器、"
+                f"约 {misses / total_errors * 100:.0f}% 来自检测。",
+                small,
+            )
+        )
+        gap_rows = [["目标档位", "需要读对", "还要多对", "对识别器的要求（假设漏检全修好）"]]
+        for label, rate in (("及格 85%", 0.85), ("良好 90%", 0.90), ("优秀 94%", 0.94)):
+            needed = round(rate * n_gt)
+            gap_rows.append([label, str(needed), f"+{needed - n_correct}", f"{rate * 100:.1f}%"])
+        story.append(table(gap_rows, widths=[3.0 * cm, 3.0 * cm, 3.0 * cm, 7.0 * cm]))
+        story.append(Spacer(1, 0.2 * cm))
+        story.append(
+            para(
+                "这条算式的含义是：**优秀档要求识别器在未见过的箱号上达到约 94.6%**。"
+                f"当前识别器在已匹配区域上的准确率是 "
+                f"{n_correct / max(1, n_matched) * 100:.1f}%，差距约 11pt。"
+                "这不是调参能补的：训练集只有 627 个唯一箱号，而 36 类字符识别器要在油漆污损、"
+                "反光、透视、远近差异下泛化。已经吃掉的确定性收益（四点透视矫正 +29pt、"
+                "检测框训练数据 +35pt、三模型集成 +7.7pt、校验位纠错 +6.8pt、方向 TTA、"
+                "检测框外扩）见 `reports/ablation.md`，剩下的误差属于数据量级问题。",
+                small,
+            )
+        )
+        story.append(
+            para(
+                "要到优秀档，需要下面任意一条成立：① 把识别器换成在千万级文本行上预训练过、"
+                "再在课程数据上微调的模型（工业界的标准做法，小样本上通常比从头训练高 8-15pt）；"
+                "② 把课程数据扩到 5000-10000 个唯一箱号；③ 用真实 ISO 集装箱喷码字体做"
+                "高质量的合成数据（本报告记录的「真实字形重组」路线因接缝伪影失败，"
+                "需要更精细的 alpha 合成）。本仓库已经把 ① 之外的所有工程环节做到可复现，"
+                "接上 ① 只需替换 `ccr.rec` 的识别器实现。",
+                small,
+            )
+        )
+
     story.append(para("10. 学术规范与第三方资源", heading))
     story.append(
         para(

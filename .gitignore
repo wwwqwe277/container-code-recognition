@@ -72,3 +72,7 @@ _report_page*.png
 _pdf_qa.py
 _fix_numbers.py
 _paddle_home/
+reports/metrics_clean1.json
+reports/metrics_det1152.json
+_rotation_map.json
+models/recognizer_clean.pt

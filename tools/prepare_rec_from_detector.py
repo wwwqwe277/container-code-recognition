@@ -52,6 +52,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--out-manifest", default="manifest_train_aug.jsonl")
     parser.add_argument("--min-iou", type=float, default=0.5)
     parser.add_argument(
+        "--skip-unknown-rotation",
+        action="store_true",
+        help="drop targets whose upright orientation is not resolved",
+    )
+    parser.add_argument(
         "--detectors",
         default=None,
         help="comma separated checkpoints; each contributes its own crops",
@@ -116,6 +121,8 @@ def main(argv: list[str] | None = None) -> int:
         for index, target in enumerate(sample.targets):
             gt_name = f"{stem}_{index:02d}.png"
             rotation = rotation_by_name.get(f"crops/{args.split}/{gt_name}", 0)
+            if args.skip_unknown_rotation and rotation < 0:
+                continue
             variants = [("gt", target.quad)]
             for tag, _ in detectors:
                 key = f"{tag}_{index}"

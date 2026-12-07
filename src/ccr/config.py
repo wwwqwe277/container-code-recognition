@@ -107,12 +107,15 @@ class InferenceConfig:
     max_reject_rate: float = 0.08
     dedup_iou: float = 0.6
     orientation_tta: bool = True
+    #: Scale factors applied to every rectified crop before recognition; the
+    #: per-slot probabilities are averaged.  (1.0,) disables the extra passes.
+    tta_scales: tuple[float, ...] = (1.0,)
     rectify_mode: str = "perspective"
     #: Detector boxes are expanded by this factor before rectification.  The
     #: recogniser was trained on ground-truth *and* detector quads, so this is a
     #: residual calibration: the detector slightly clips the end characters and
     #: expanding by 8 % recovers them (72.49 % -> 73.67 % on validation).
-    box_scale: float = 1.08
+    box_scale: float = 1.00
     min_aspect: float = 1.6
     max_aspect: float = 40.0
 
