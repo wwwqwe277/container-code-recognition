@@ -99,3 +99,7 @@ _ppocr/
 models/trocr_*/
 _hf_home/
 _paddle_venv/
+_wheels2/
+_paddle_data/
+_paddle_out/
+_ppocr_weights/

@@ -106,6 +106,29 @@ HuggingFace 通过代理可达后，改走 torch 生态的 TrOCR：
 或用更小的字符表模型（PP-OCR 的 37 类 CTC 头本就是为此设计）。代码保留在
 `tools/train_trocr.py` 与 `tools/eval_trocr.py`，路径可直接复用。
 
+
+### 路线 A 的第三次尝试：官方 PaddleOCR 训练器（VPN 开启后，最接近成功的一次）
+
+VPN 打开后 clone 只用了 100 秒（232 MB），这条路第一次真正跑到了训练器门口：
+
+| 步骤 | 结果 |
+| --- | --- |
+| `git clone --depth 1 PaddleOCR` | ✅ 232 MB / 100 秒，`tools/train.py`、`configs/rec/PP-OCRv4/`、`ppocr/` 全在 |
+| 下载 PP-OCRv4 rec 预训练权重（百度 BOS） | ✅ 87.8 MB，解压出 `student.pdparams` |
+| 构建 PaddleOCR 格式数据集 | ✅ `tools/build_paddle_rec_data.py`：2365 行训练 / 671 行验证，字符表 37 项（blank + 36 字符） |
+| 生成微调配置 | ✅ `tools/build_paddle_config.py`：继承官方 yml，改字典路径、预训练权重、24 epoch、lr 5e-4、CPU |
+| 安装依赖 | ✅ 但需 `numpy==1.26.4` + `scipy==1.13.1` + `scikit-image 0.24` 才能让 imgaug 工作（numpy 2.x 下 imgaug 直接报错） |
+| `paddlepaddle 3.0.0` 跑训练器 | ❌ `ParallelEnv().dev_id` API 变更（已打补丁），随后 `logging` 无限递归 |
+| 换 `paddlepaddle 2.6.2` | ❌ 同样在 `logging` 格式化处 `RecursionError`，不是版本问题 |
+
+**结论**：卡在 PaddleOCR 的日志初始化与当前 Python 运行时的 `logging` 模块不兼容
+（`formatMessage → _style.format → _format` 无限递归）。数据、配置、权重、补丁全部就绪，
+只差把一个能正常初始化的 Python 运行时给 PaddleOCR 用（建议：用 conda 建一个干净的
+Python 3.10 环境装 `paddlepaddle==2.6.2` + 官方 requirements，绕开宿主运行时的 logging 差异）。
+
+复现所需的一切都在仓库里：`tools/build_paddle_rec_data.py`、`tools/build_paddle_config.py`，
+以及本文件记录的三处 PaddleOCR 补丁（`tools/program.py` 的 `ParallelEnv` 兼容）。
+
 ### 路线 B（需要外部资源）：扩数据
 
 优秀要求识别器在**未见过的箱号**上 95%+，对应至少 5000–10000 个唯一箱号
