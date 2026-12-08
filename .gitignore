@@ -96,3 +96,5 @@ _hf_home/
 data-gym-cache/
 _paddle_home/
 _ppocr/
+models/trocr_*/
+_hf_home/

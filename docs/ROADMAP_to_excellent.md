@@ -86,6 +86,26 @@ stem + 原有十一槽位解码头」，用 `tools/train_recognizer.py --backbon
 ② 或 clone PaddleOCR 仓库（约 200 MB）并用其 `tools/train.py` + 官方 rec 配置微调。
 两者都超出当前环境能提供的条件（网络受限、Paddle 版本不匹配）。
 
+
+### 路线 A 的第二次尝试：TrOCR（VPN 开启后）
+
+HuggingFace 通过代理可达后，改走 torch 生态的 TrOCR：
+
+| 步骤 | 结果 |
+| --- | --- |
+| `transformers 5.27` 加载 TrOCR | ❌ v5 拒绝在 `model.config` 上设置生成参数、并要求加载未受信的 kernels 仓库 |
+| 降级到 `transformers==4.44.2` | ✅ 模型可加载（61.6M 参数）、sentencepiece 可独立驱动分词 |
+| 自由 50k 词表微调 | ❌ 收敛过慢（2 个 epoch 后 loss 仍 6.94） |
+| 把解码器约束到 36 字符字母表 | ✅ loss 从 6.94 降到 0.75 |
+| 发现并修复三处实现错误 | ① 自定义损失里 logits 与 label 错位一格；② 标签用 `piece_to_id`、生成掩码用 `encode`，两套 token id 不一致；③ 解码结果带空格导致比较恒不等 |
+| 最终训练 | 教师强制 loss **0.33**，但**自由生成恒为常量串 `IIIIIIIIIIIII`**（0/671 正确） |
+
+**结论**：TrOCR 路线在当前时间预算内没能产出可用的识别器。教师强制损失很低但自由生成崩塌，
+典型的 exposure bias 放大问题（解码器从未在推理式自回归下训练过，且 2k 样本对 61.6M 参数的
+解码器来说太少）。要继续需要：beam search + 更长的解码器预热、或冻结编码器只调解码器、
+或用更小的字符表模型（PP-OCR 的 37 类 CTC 头本就是为此设计）。代码保留在
+`tools/train_trocr.py` 与 `tools/eval_trocr.py`，路径可直接复用。
+
 ### 路线 B（需要外部资源）：扩数据
 
 优秀要求识别器在**未见过的箱号**上 95%+，对应至少 5000–10000 个唯一箱号
