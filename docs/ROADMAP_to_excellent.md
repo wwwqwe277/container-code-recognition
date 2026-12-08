@@ -63,6 +63,24 @@ stem + 原有十一槽位解码头」，用 `tools/train_recognizer.py --backbon
 训练脚本、评测脚本、`predict.py` 全都不用动。
 本轮没有跑完这条训练的原因纯粹是机器吞吐问题（单 epoch 从 3.6s 掉到 16s+，中途多次崩溃）。
 
+
+### 路线 A 的实施进展（本轮实测）
+
+按本文档给的方案尝试落地，遇到的是**环境问题而非方法问题**，记录如下供接手者避开：
+
+| 步骤 | 结果 |
+| --- | --- |
+| `paddlepaddle==3.0.0`（CPU）安装 | ✅ 可装可导入（需先手工 `mkdir ~/.cache/paddle/{dataset,weights,extensions}`，Paddle 自己 makedirs 会被拒） |
+| `paddleocr` 训练管线 | ❌ pip 包（3.x）**不含 `tools/train.py`**，训练脚本只在 GitHub 仓库里；要用就得整仓 clone + 配 yaml + Windows 构建 |
+| `paddlepaddle-gpu` | 只有 2.6.x（cu11.8/12.0）可用，与 `paddleocr` 3.x 的版本要求不匹配 |
+| 替代方案：TrOCR（torch 生态，`transformers`） | ❌ `transformers 5.27` + hf-mirror 下载到的 `trocr-small-printed` 快照里 tokenizer 文件是坏的（`sentencepiece.bpe.model` 被当成 tiktoken BPE 解析，`RobertaTokenizer` 只读出 5 个 token），processor 无法加载 |
+| 直连 huggingface.co | ❌ 403/超时；只有 `hf-mirror.com` 可达，而镜像快照不完整 |
+
+**结论**：路线 A 仍然是正确的方向，但要在本机落地需要先解决其中之一——
+① 能直连 HuggingFace（或镜像完整）下载 `microsoft/trocr-small-printed` 等预训练权重的环境；
+② 或 clone PaddleOCR 仓库（约 200 MB）并用其 `tools/train.py` + 官方 rec 配置微调。
+两者都超出当前环境能提供的条件（网络受限、Paddle 版本不匹配）。
+
 ### 路线 B（需要外部资源）：扩数据
 
 优秀要求识别器在**未见过的箱号**上 95%+，对应至少 5000–10000 个唯一箱号
