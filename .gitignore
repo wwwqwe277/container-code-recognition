@@ -92,3 +92,6 @@ _eval2.py
 _box_sweep.py
 models/recognizer_hi*.pt
 models/recognizer_pt2d*.pt
+_hf_home/
+data-gym-cache/
+_paddle_home/
