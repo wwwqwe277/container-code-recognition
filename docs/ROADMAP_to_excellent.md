@@ -76,6 +76,11 @@ stem + 原有十一槽位解码头」，用 `tools/train_recognizer.py --backbon
 | 替代方案：TrOCR（torch 生态，`transformers`） | ❌ `transformers 5.27` + hf-mirror 下载到的 `trocr-small-printed` 快照里 tokenizer 文件是坏的（`sentencepiece.bpe.model` 被当成 tiktoken BPE 解析，`RobertaTokenizer` 只读出 5 个 token），processor 无法加载 |
 | 直连 huggingface.co | ❌ 403/超时；只有 `hf-mirror.com` 可达，而镜像快照不完整 |
 
+
+| 替代方案 ②：把已在本地的 PP-OCRv4 rec ONNX 转 torch 再微调 | ❌ `onnx2torch` 转换时 `KeyError: 'conv2d_10.w_0'`（该模型有无法映射的初始化器），换内存原型转换同样失败 |
+| 替代方案 ③：clone PaddleOCR 整仓 | ⚠️ 直连 GitHub 速率约 2 MB/min，200 MB 需要一小时以上；本轮已放弃 |
+| Paddle 官方模型服务器 | ✅ `paddle-model-ecology.bj.bcebos.com` 可达（权重本身能下），缺的是能加载它的训练代码 |
+
 **结论**：路线 A 仍然是正确的方向，但要在本机落地需要先解决其中之一——
 ① 能直连 HuggingFace（或镜像完整）下载 `microsoft/trocr-small-printed` 等预训练权重的环境；
 ② 或 clone PaddleOCR 仓库（约 200 MB）并用其 `tools/train.py` + 官方 rec 配置微调。

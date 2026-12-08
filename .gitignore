@@ -95,3 +95,4 @@ models/recognizer_pt2d*.pt
 _hf_home/
 data-gym-cache/
 _paddle_home/
+_ppocr/
