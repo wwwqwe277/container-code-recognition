@@ -98,3 +98,4 @@ _paddle_home/
 _ppocr/
 models/trocr_*/
 _hf_home/
+_paddle_venv/
