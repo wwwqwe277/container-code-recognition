@@ -52,6 +52,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--out-manifest", default="manifest_train_aug.jsonl")
     parser.add_argument("--min-iou", type=float, default=0.5)
     parser.add_argument(
+        "--crop-size",
+        default=None,
+        help="WIDTHxHEIGHT override for the rectified crop, e.g. 384x64",
+    )
+    parser.add_argument(
         "--skip-unknown-rotation",
         action="store_true",
         help="drop targets whose upright orientation is not resolved",
@@ -74,6 +79,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     """Write the doubled recognition manifest."""
     args = parse_args(argv)
+    if args.crop_size:
+        crop_width, crop_height = (
+            int(value) for value in args.crop_size.lower().split("x")
+        )
+    else:
+        crop_width, crop_height = RECOGNIZER.width, RECOGNIZER.height
     from ccr.config import resolve_device
     from ccr.det.yolo_obb import YoloObbDetector
     from ccr.pipeline import deduplicate
@@ -135,7 +146,7 @@ def main(argv: list[str] | None = None) -> int:
                         (f"{tag}j{k}", _jitter(matched[key], sample.image_id, index, k))
                     )
             for tag, quad in variants:
-                crop = rectify(image, quad, RECOGNIZER.width, RECOGNIZER.height)
+                crop = rectify(image, quad, crop_width, crop_height)
                 name = f"{stem}_{index:02d}_{tag}.png"
                 _save(crop_dir / name, crop)
                 rows.append(
@@ -144,8 +155,8 @@ def main(argv: list[str] | None = None) -> int:
                         "image_id": sample.image_id,
                         "text": target.text,
                         "rotation": rotation,
-                        "height": RECOGNIZER.height,
-                        "width": RECOGNIZER.width,
+                        "height": crop_height,
+                        "width": crop_width,
                         "source": tag,
                         "source_quad": [[float(x), float(y)] for x, y in quad],
                     }

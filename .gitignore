@@ -88,3 +88,7 @@ _scale_sets.py
 models/recognizer_r34.pt
 models/recognizer_pt.pt
 models/recognizer_pt_s*.pt
+_eval2.py
+_box_sweep.py
+models/recognizer_hi*.pt
+models/recognizer_pt2d*.pt
