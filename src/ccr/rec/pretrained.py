@@ -24,9 +24,7 @@ from ..charset import N_SLOTS, SLOT_SIZES
 class PretrainedEncoder(nn.Module):
     """ResNet-18 up to ``layer2`` (stride 8) as a column-sequence encoder."""
 
-    def __init__(
-        self, pretrained: bool = True, model_dim: int = 128, depth: int = 18
-    ) -> None:
+    def __init__(self, pretrained: bool = True, model_dim: int = 128, depth: int = 18) -> None:
         super().__init__()
         from torchvision import models
 

@@ -131,9 +131,7 @@ def main(argv: list[str] | None = None) -> int:
     # ``piece_to_id`` returns the bare character id while ``encode`` returns the
     # word-initial ``▁`` form, and mixing the two makes every label fall outside
     # the allowed set.
-    char_ids = {
-        ch: sp.encode(ch, out_type=int)[0] for ch in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-    }
+    char_ids = {ch: sp.encode(ch, out_type=int)[0] for ch in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"}
     unknown = {ch for ch, idx in char_ids.items() if idx in (0, 1, 2, sp.unk_id())}
     if unknown:
         print(f"warning: characters without a dedicated token: {sorted(unknown)}")

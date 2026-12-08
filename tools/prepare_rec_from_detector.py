@@ -80,9 +80,7 @@ def main(argv: list[str] | None = None) -> int:
     """Write the doubled recognition manifest."""
     args = parse_args(argv)
     if args.crop_size:
-        crop_width, crop_height = (
-            int(value) for value in args.crop_size.lower().split("x")
-        )
+        crop_width, crop_height = (int(value) for value in args.crop_size.lower().split("x"))
     else:
         crop_width, crop_height = RECOGNIZER.width, RECOGNIZER.height
     from ccr.config import resolve_device

@@ -11,12 +11,14 @@ import numpy as np
 sys.path.insert(0, "src")
 sys.path.insert(0, "tools")
 
-import torch  # noqa: E402
 import sentencepiece as spm  # noqa: E402
-from transformers import VisionEncoderDecoderModel  # noqa: E402
-from transformers import LogitsProcessor, LogitsProcessorList  # noqa: E402
-
+import torch  # noqa: E402
 from train_trocr import _load_manifest_crops  # noqa: E402
+from transformers import (  # noqa: E402
+    LogitsProcessor,
+    LogitsProcessorList,
+    VisionEncoderDecoderModel,  # noqa: E402
+)
 
 BASE = Path("data/derived/rec")
 MODEL_DIR = Path(sys.argv[1] if len(sys.argv) > 1 else "models/trocr_v4")
